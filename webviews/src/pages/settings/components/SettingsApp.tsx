@@ -268,9 +268,8 @@ export function SettingsApp() {
             data-category-page=""
             data-shown={searching ? undefined : ""}
             data-searched-over={searchedOver === section ? "" : undefined}
-            inert={searching}
           >
-            <Activity mode={searching ? "hidden" : "visible"}>
+            <Activity mode="visible">
               <Outlet />
             </Activity>
           </div>

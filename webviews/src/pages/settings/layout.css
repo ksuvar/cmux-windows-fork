@@ -1059,7 +1059,11 @@
 /* The category page stays mounted while a search shows (SettingsApp); hidden, it is a hidden
    Activity, which takes no box. The wrapper adds none either. */
 .search-swap {
-  display: contents;
+  display: block;
+}
+/* measurement only: the hidden page keeps its boxes, skipped. */
+.search-swap:not([data-shown]) {
+  content-visibility: hidden;
 }
 
 /* More Options: the rows behind the toggle open and close in place (their own height and opacity). */
