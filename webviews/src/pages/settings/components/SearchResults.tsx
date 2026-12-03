@@ -184,7 +184,7 @@ const Results = memo(function Results({ query, rows, revision, devBuild, join }:
           const matched = byCategory.get(category.id) ?? [];
           // A category with no match draws nothing: hidden sections cost a one-letter search their
           // groups and slots, and a keystroke that brings one back draws only its boxes (GroupList).
-          if (!joinShown && matched.length === 0) return null;
+          if (!joinShown && !matched.some((row) => eager.has(row.key))) return null;
           return (
             <ResultCategory
               key={category.id}
