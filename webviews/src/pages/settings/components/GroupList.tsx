@@ -1,4 +1,4 @@
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useState, Fragment, type CSSProperties } from "react";
+import { memo, startTransition, useCallback, useEffect, useMemo, useState, Fragment, type CSSProperties } from "react";
 import type { SchemaRow } from "../schema";
 import type { CategoryGroup } from "../categories";
 import { locale, text } from "../strings";
@@ -12,7 +12,7 @@ import { GroupHeader } from "./GroupHeader";
 import { BackgroundShelf } from "./BackgroundShelf";
 import { Card } from "./cardModules";
 import { Phase1CustomRow } from "./Phase1Rows";
-import { useNearViewport } from "../nearViewport";
+import { useFocusAfterDraw, useNearViewport } from "../nearViewport";
 
 /** Rows a category draws in its first frame: more than a tall window shows. */
 const FIRST_FRAME_ROWS = 24;
@@ -170,8 +170,17 @@ const SUMMARY_LINE_CHARS = 64;
  * with no element and no text inside. A one-letter search sketches some 200 rows; laying out their
  * words cost the key 40 ms in the app.
  */
-const sketchLines = (row: SchemaRow) =>
-  String(Math.min(4, 1 + Math.ceil(shownText(row)[1].length / SUMMARY_LINE_CHARS)));
+const sketchLines = (row: SchemaRow) => {
+  const language = locale();
+  const kept = sketched.get(row);
+  if (kept?.language === language) return kept.lines;
+  const lines = String(Math.min(4, 1 + Math.ceil(shownText(row)[1].length / SUMMARY_LINE_CHARS)));
+  sketched.set(row, { language, lines });
+  return lines;
+};
+/** Each row's sketch in the page's language, counted once: a one-letter search's groups ask for
+ * some 300 on every key. */
+const sketched = new WeakMap<SchemaRow, { language: string; lines: string }>();
 
 const edgeOf = (key: string, first: string | undefined, last: string | undefined) =>
   key === first ? (key === last ? "first last" : "first") : key === last ? "last" : undefined;
@@ -216,18 +225,13 @@ const SearchGroup = memo(function SearchGroup({
   query: string;
 }) {
   const rows = useMemo(() => rowsOf(group, keys), [group, keys]);
+  const sketchStyle = useMemo(() => groupSketchStyle(rows), [rows]);
   const first = useMemo(() => new Set(eager ? eager.split("\n") : []), [eager]);
   const [drawn, setDrawn] = useState(eager !== "");
   if (eager !== "" && !drawn) setDrawn(true);
   const draw = useCallback(() => setDrawn(true), []);
   const near = useNearViewport<HTMLElement>(!drawn, draw);
-  const [handOff, setHandOff] = useState<"first" | "last" | null>(null);
-  useLayoutEffect(() => {
-    if (!handOff || !drawn) return;
-    setHandOff(null);
-    const stops = near.current?.querySelectorAll<HTMLElement>("[data-row-key], .search-slot[data-sketch]");
-    if (stops?.length) stops[handOff === "last" ? stops.length - 1 : 0].focus();
-  }, [handOff, drawn, near]);
+  const handOff = useFocusAfterDraw(drawn, near, "[data-row-key], .search-slot[data-sketch]");
   const firstKey = rows[0]?.key;
   const lastKey = rows[rows.length - 1]?.key;
   return (
@@ -253,13 +257,13 @@ const SearchGroup = memo(function SearchGroup({
               className="group-sketch"
               data-group-sketch=""
               tabIndex={-1}
-              style={groupSketchStyle(rows)}
+              style={sketchStyle}
               onFocus={(event) => {
                 if (event.target !== event.currentTarget) return;
                 const from = event.relatedTarget;
                 const below =
                   from instanceof Node && (event.currentTarget.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-                setHandOff(below ? "last" : "first");
+                handOff(below ? "last" : "first");
                 setDrawn(true);
               }}
             />
@@ -292,12 +296,7 @@ const SearchSlot = memo(function SearchSlot({
   const draw = useCallback(() => setDrawn(true), []);
   const near = useNearViewport<HTMLDivElement>(!drawn, draw);
   // Up/Down step onto a sketch (keyboard.ts): it draws its row at once and hands it the focus.
-  const [handOff, setHandOff] = useState(false);
-  useLayoutEffect(() => {
-    if (!handOff || !drawn) return;
-    setHandOff(false);
-    near.current?.querySelector<HTMLElement>("[data-row-key]")?.focus();
-  }, [handOff, drawn, near]);
+  const handOff = useFocusAfterDraw(drawn, near, "[data-row-key]");
   return (
     <div
       ref={near}
@@ -311,7 +310,7 @@ const SearchSlot = memo(function SearchSlot({
           ? undefined
           : (event) => {
               if (event.target !== event.currentTarget) return;
-              setHandOff(true);
+              handOff("first");
               setDrawn(true);
             }
       }

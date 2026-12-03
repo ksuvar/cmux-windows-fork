@@ -1,8 +1,8 @@
-import { memo, useCallback, useId, useLayoutEffect, useRef, type ReactNode, type Ref, useState } from "react";
+import { memo, useId, useRef, type ReactNode, type Ref, useState } from "react";
 import { ContextMenu, type ContextMenuItem } from "../../../ui/ContextMenu";
 import { useRowState, useStore, type RowState } from "../context";
 import { Editor, editorFace } from "../editors/Editor";
-import { MenuFace, SwitchFace } from "../editors/EditorFace";
+import { MenuFace, SwitchFace, useFaceWake, type WakeHandlers } from "../editors/EditorFace";
 import { Switch } from "../editors/ToggleEditor";
 import { FONT_PREVIEWS } from "../fontPreviewModel";
 import { Icon } from "../icons";
@@ -87,22 +87,12 @@ export const SettingRow = memo(function SettingRow({
   const isEnglish = locale() === "en";
   const titleText = (isEnglish ? PHASE1_TITLES[row.key] : undefined) ?? text(row.title);
   const summaryText = (isEnglish ? PHASE1_SUMMARIES[row.key] : undefined) ?? (row.summary ? text(row.summary) : null);
-  const [live, setLive] = useState(!lazyEditor);
-  const wake = useCallback(() => setLive(true), []);
-  const face = live || consent ? null : editorFace(row);
-  // A menu face activated (VoiceOver, a script) opens the real menu once it draws.
   const frame = useRef<HTMLDivElement | null>(null);
-  const [opening, setOpening] = useState(false);
-  useLayoutEffect(() => {
-    if (!opening || !live) return;
-    setOpening(false);
-    const button = frame.current?.querySelector<HTMLElement>(".ui-select-button");
-    button?.focus();
-    button?.click();
-  }, [opening, live]);
+  const lazy = useFaceWake(lazyEditor, frame);
+  const face = lazy.live || consent ? null : editorFace(row);
   return (
     <RowFrame
-      onWake={face ? wake : undefined}
+      wakeOn={face ? lazy.on : undefined}
       settingKey={row.key}
       kind={row.kind}
       state={state}
@@ -151,10 +141,7 @@ export const SettingRow = memo(function SettingRow({
                 value={state.value}
                 disabled={disabled}
                 labelId={labelId}
-                onOpen={() => {
-                  setOpening(true);
-                  setLive(true);
-                }}
+                onOpen={lazy.open}
               />
             ) : (
               <Editor row={row} value={state.value} disabled={disabled} labelId={labelId} />
@@ -189,7 +176,7 @@ export function RowFrame({
   state,
   filtered = false,
   rowRef,
-  onWake,
+  wakeOn,
   children,
   ...attributes
 }: {
@@ -200,8 +187,8 @@ export function RowFrame({
   /** Outside the search filter: collapsed in place, inert and hidden from assistive technology. */
   filtered?: boolean;
   rowRef?: Ref<HTMLDivElement>;
-  /** The pointer entered the row, or the focus went into it (a lazy editor draws: SettingRow). */
-  onWake?: () => void;
+  /** A lazy editor's wake (EditorFace.tsx `useFaceWake`): the row's events that draw its editor. */
+  wakeOn?: WakeHandlers;
   children: ReactNode;
   [data: `data-${string}`]: string | undefined;
 }) {
@@ -217,8 +204,7 @@ export function RowFrame({
       aria-hidden={filtered ? true : undefined}
       tabIndex={-1}
       ref={rowRef}
-      onPointerEnter={onWake}
-      onFocus={onWake}
+      {...wakeOn}
       {...attributes}
     >
       {state?.diagnostics && <RowNotice settingKey={settingKey} messages={state.diagnostics} disabled={disabled} />}

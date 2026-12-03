@@ -1,5 +1,6 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { Activity, useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from "react";
+import { Activity, useCallback, useDeferredValue, useEffect, useRef, useState, lazy, Suspense } from "react";
+import { useStableCallback } from "../../../agent-session/acpmux/stableCallback";
 import { useSettingsRouter, useSettingsState, useStore, useRowState } from "../context";
 import { installKeyboard, runPageCommand } from "../keyboard";
 import { CLOUD_MODELS_FOCUS, parseLocation, sectionHref } from "../router";
@@ -199,11 +200,7 @@ export function SettingsApp() {
   };
   // The category list takes one select for the page's life (its latest is read on a click), so a
   // keystroke, which draws this page again, draws none of its ~30 router links.
-  const latestSelect = useRef(select);
-  useLayoutEffect(() => {
-    latestSelect.current = select;
-  });
-  const selectSection = useCallback((category: string) => latestSelect.current(category), []);
+  const selectSection = useStableCallback(select);
   const submit = () => {
     const exact = exactSettingsDestination(query, state.host?.dev_build === true);
     if (exact) return go(exact.section, exact.card);

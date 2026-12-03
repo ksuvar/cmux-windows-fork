@@ -4,6 +4,7 @@
 // ablation, 2026-12-03). The row draws its real editor once the pointer enters it or it takes the
 // focus (SettingRow `lazyEditor`), so every press, drag and key reaches the real control; a face
 // that is activated anyway (VoiceOver, a script) does what the control does.
+import { useCallback, useLayoutEffect, useRef, useState, type FocusEvent, type RefObject } from "react";
 import { useStore } from "../context";
 import type { SchemaRow } from "../schema";
 import { menuChoices, pickMenuChoice } from "./MenuEditor";
@@ -99,4 +100,48 @@ export function MenuFace({
       </span>
     </span>
   );
+}
+
+/** The row's events that draw its real editor in place of the face. */
+export interface WakeHandlers {
+  onPointerEnter: () => void;
+  onPointerDown: () => void;
+  onPointerUp: () => void;
+  onFocus: (event: FocusEvent<HTMLElement>) => void;
+}
+
+/**
+ * A lazy editor's wake (SettingRow): `live` is whether the real editor draws. The pointer entering
+ * the row wakes it, as does the focus coming in from the keyboard, and then the real control takes
+ * the focus the face had. A press does not wake the row: the face would leave between the press and
+ * the release, so the click would miss it; the face does what the control does. `open()` wakes the
+ * row and opens the real menu (a menu face activated).
+ */
+export function useFaceWake(lazy: boolean, frame: RefObject<HTMLElement | null>) {
+  const [live, setLive] = useState(!lazy);
+  const [handOff, setHandOff] = useState<"focus" | "open" | null>(null);
+  const pressed = useRef(false);
+  useLayoutEffect(() => {
+    if (!handOff || !live) return;
+    setHandOff(null);
+    const control = frame.current?.querySelector<HTMLElement>('.ui-select-button, [role="switch"]');
+    control?.focus();
+    if (handOff === "open") control?.click();
+  }, [handOff, live, frame]);
+  const wake = useCallback(() => setLive(true), []);
+  const on: WakeHandlers = {
+    onPointerEnter: wake,
+    onPointerDown: () => void (pressed.current = true),
+    onPointerUp: () => void (pressed.current = false),
+    onFocus: (event) => {
+      if (pressed.current) return;
+      if (event.target instanceof Element && event.target.closest("[data-face]")) setHandOff("focus");
+      setLive(true);
+    },
+  };
+  const open = () => {
+    setHandOff("open");
+    setLive(true);
+  };
+  return { live, on, open };
 }

@@ -369,11 +369,13 @@
 }
 
 /* A search result not drawn yet (GroupList's SearchSlot `data-sketch`: its detail lines, the key
-   and the summary's): an empty slot about the row's height, with no element or text to lay out. */
+   and the summary's): an empty slot about the row's height, with no element or text to lay out.
+   One line's row, then each further line: the sum a group's box (below) takes for its rows, so a
+   box that draws its rows' sketches keeps its height. */
 .search-slot[data-sketch] {
-  height: max(
-    var(--look-row-min-h, var(--row-min)),
-    calc(2 * var(--row-pad-y) + 1.3em + var(--sketch-lines, 1) * var(--text-detail) * 1.35)
+  height: calc(
+    max(var(--look-row-min-h, var(--row-min)), calc(2 * var(--row-pad-y) + 1.3em + var(--text-detail) * 1.35)) +
+      (var(--sketch-lines, 1) - 1) * var(--text-detail) * 1.35
   );
 }
 .search-slot[data-sketch="2"] {

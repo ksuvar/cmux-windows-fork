@@ -167,6 +167,7 @@ export function ContextMenu(props: ContextMenuProps) {
       clientY: event.clientY,
       buttons: event.buttons,
       preventDefault: () => {},
+      approved: true,
     };
     setAwake(true);
   };
@@ -206,7 +207,11 @@ export function ContextMenu(props: ContextMenuProps) {
 type MenuOpening = Pick<
   ReactMouseEvent<Element>,
   "defaultPrevented" | "target" | "currentTarget" | "clientX" | "clientY" | "buttons" | "preventDefault"
->;
+> & {
+  /** The dormant host already took this right-click (it kept the browser's menu away): the engine
+   * opens on it without asking again, so the click never ends with no menu at all. */
+  approved?: boolean;
+};
 
 /** An engine's handlers for its host's right-click and keys. */
 type MenuHandlers = {
@@ -464,7 +469,7 @@ function ContextMenuEngine({
   };
   const hostKeyDown = (event: KeyboardEvent<Element>) => relayMenuKey(event, items, menu.current);
   const hostContextMenu = (event: MenuOpening) => {
-    if (!opensOn({ items, targets, selection, ignore }, event)) return;
+    if (!event.approved && !opensOn({ items, targets, selection, ignore }, event)) return;
     const target = event.target instanceof Element ? event.target : null;
     // Find the invoking HTML surface even when the pointer is over a nested SVG. The
     // popup itself anchors at the pointer, preserving the context-menu gesture.

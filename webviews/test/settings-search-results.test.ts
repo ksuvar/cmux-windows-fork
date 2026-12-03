@@ -284,6 +284,27 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
           expect(narrow.slots).toBeLessThanOrEqual(narrow.matches);
           expect(narrow.boxes).toBe(0);
           expect(narrow.drawn).toBe(narrow.slots);
+          // A group's box is as tall as its rows' sketches together, also in a look whose rows are
+          // taller than one line's sketch (review, 2026-12-03: the two summed the lines differently,
+          // so a box drawing above the viewport moved what it shows).
+          const parity = await page.evaluate(() => {
+            const rows = document.querySelector("[data-search-results] .rows")!;
+            return ["0px", "120px"].map((tall) => {
+              const probe = document.createElement("div");
+              probe.className = "rows";
+              probe.style.setProperty("--look-row-min-h", tall);
+              probe.innerHTML =
+                [1, 3, 4].map((lines) => `<div class="search-slot" data-sketch="${lines}"></div>`).join("") +
+                '<div class="group-sketch" style="--sketch-rows: 3; --sketch-more-lines: 5"></div>';
+              rows.after(probe);
+              const height = (element: Element) => parseFloat(getComputedStyle(element).height);
+              const slots = [...probe.querySelectorAll(".search-slot")].reduce((sum, slot) => sum + height(slot), 0);
+              const box = height(probe.querySelector(".group-sketch")!);
+              probe.remove();
+              return Math.round(Math.abs(box - slots));
+            });
+          });
+          expect(parity).toEqual([0, 0]);
         } finally {
           await browser.close();
         }

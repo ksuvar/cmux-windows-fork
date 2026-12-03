@@ -1,5 +1,5 @@
 import { memo, useMemo, useState, lazy, Suspense } from "react";
-import { categoryById, shownCategories, sidebarSections } from "../categories";
+import { categoryById, shownCategories, sidebarSections, type CategoryGroup } from "../categories";
 import { shallowEqual, useSettingsSelector, useStore, useSettingsRouter } from "../context";
 import type { SettingsState } from "../store";
 import { Icon } from "../icons";
@@ -35,6 +35,20 @@ const JoinGroup = lazy(() => import("./DevicesCard").then(({ JoinGroup }) => ({ 
 /** Matching rows that draw their editors in a search's first frame (more than a window shows), and
  * the last matching row: End, Vim's G and Emacs' M-> reach it before the rows above it draw. */
 const FIRST_FRAME_ROWS = 12;
+
+// The Chief category's groups without the rows its Pet card draws: one list per schema, so each
+// group keeps its object across keys and its memoized SearchGroup skips the keys that leave it as is.
+const petFree = new WeakMap<readonly CategoryGroup[], CategoryGroup[]>();
+function withoutPetRows(groups: readonly CategoryGroup[]): CategoryGroup[] {
+  let kept = petFree.get(groups);
+  if (!kept) {
+    kept = groups
+      .map((group) => ({ ...group, rows: group.rows.filter((row) => !CHIEF_PET_ROWS.has(row.key)) }))
+      .filter((group) => group.rows.length > 0);
+    petFree.set(groups, kept);
+  }
+  return kept;
+}
 
 /**
  * Matching rows from every category, editable in place, grouped by category under a crumb, its
@@ -167,11 +181,7 @@ export const SearchResults = memo(function SearchResults({ query, paused = false
                 .map((row) => row.key),
             )
           : null;
-        const groups = pet
-          ? category.groups
-              .map((group) => ({ ...group, rows: group.rows.filter((row) => !CHIEF_PET_ROWS.has(row.key)) }))
-              .filter((group) => group.rows.length > 0)
-          : category.groups;
+        const groups = pet ? withoutPetRows(category.groups) : category.groups;
         return (
           <section className="result-section" key={category.id} data-section={category.id} data-open="">
             <h2 className="result-section-title">
