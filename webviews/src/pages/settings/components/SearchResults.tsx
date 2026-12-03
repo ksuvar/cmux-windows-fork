@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, lazy, Suspense } from "react";
+import { memo, useEffect, useMemo, lazy, Suspense } from "react";
 import { categoryById, shownCategories, sidebarSections, type Category, type CategoryGroup } from "../categories";
 import { shallowEqual, useSettingsSelector, useStore, useSettingsRouter } from "../context";
 import type { SettingsState } from "../store";
@@ -95,43 +95,18 @@ type SearchInputs = ReturnType<typeof searchInputs>;
 const Results = memo(function Results({ query, rows, revision, devBuild, join }: { query: string } & SearchInputs) {
   const store = useStore();
   const categories = useMemo(() => shownCategories(devBuild), [devBuild]);
-  // The last filter's query, inputs and matches: a key that adds text to the query tests only the
-  // rows the last one matched (search.ts `narrows`). A pure cache of a pure function, so a render
-  // React drops leaves it right.
-  const [prior] = useState(() => ({ current: null as PriorFilter | null }));
-  const matches = useMemo(() => {
-    const last = prior.current;
-    const within =
-      last &&
-      last.rows === rows &&
-      last.revision === revision &&
-      last.devBuild === devBuild &&
-      narrows(query, last.query)
-        ? last.matches
-        : undefined;
-    const found = filterRows({
-      query,
-      // valueOf (store.ts) as it reads `state.rows`: the owner's value, else the schema's default.
-      valueOf: (key) => {
-        const row = rows.get(key);
-        return row ? row.value : rowsByKey.get(key)?.default;
-      },
-      devBuild,
-      scope: "user",
-      revision,
-      within,
-    });
-    prior.current = { query, rows, revision, devBuild, matches: found };
-    return found;
-  }, [devBuild, query, rows, revision, prior]);
+  const matches = useMemo(() => filterNarrowing(query, rows, revision, devBuild), [devBuild, query, rows, revision]);
   const shown = useMemo(() => new Set(matches.flatMap((match) => match.rows.map((row) => row.key))), [matches]);
+  // Each category's matching rows, in the page's order: the filter's own groups, no scan of every row.
+  const byCategory = useMemo(() => new Map(matches.map((match) => [match.category.id, match.rows])), [matches]);
   // A search that matches the Chief Pet card's rows asks for its code (ChiefPetCard above).
   const petMatched = useMemo(() => [...CHIEF_PET_ROWS].some((key) => shown.has(key)), [shown]);
   useEffect(() => {
     if (petMatched) void loadPetCard();
   }, [petMatched]);
   const places = useMemo(() => filterPlaces(query, joinConsentPlaces(join)), [join, query]);
-  const shownPlaces = useMemo(() => new Set(places.map((place) => place.key)), [places]);
+  // One key per line: the same places on the next key are the same prop (ResultCategory).
+  const placeKeys = places.map((place) => place.key).join("\n");
   // Pages the words name (their title, or the words of cards that draw no schema rows, such as
   // Devices' Screen sharing and Control): a link to each, above the rows.
   const modelMatches = modelSettingsMatches(query);
@@ -147,18 +122,17 @@ const Results = memo(function Results({ query, rows, revision, devBuild, join }:
   const eager = useMemo(() => {
     const first = new Set<string>();
     let last: string | undefined;
-    for (const category of categories)
-      for (const group of category.groups)
-        for (const row of group.rows) {
-          // The Chief Pet card's rows count too: a Chief category whose Pet rows are among the first
-          // matches, or hold the last one, draws at once with its card (End reaches it).
-          if (!shown.has(row.key)) continue;
-          if (first.size < FIRST_FRAME_ROWS) first.add(row.key);
-          last = row.key;
-        }
+    // The matches are in the page's order. The Chief Pet card's rows count too: a Chief category
+    // whose Pet rows are among the first matches, or hold the last one, draws at once with its card
+    // (End reaches it).
+    for (const match of matches)
+      for (const row of match.rows) {
+        if (first.size < FIRST_FRAME_ROWS) first.add(row.key);
+        last = row.key;
+      }
     if (last) first.add(last);
     return first;
-  }, [categories, shown]);
+  }, [matches]);
   return (
     // The query reaches the marked texts alone (Highlight): no row, slot or group draws again for its marks.
     <SearchMarks value={query}>
@@ -207,7 +181,7 @@ const Results = memo(function Results({ query, rows, revision, devBuild, join }:
         )}
         {categories.map((category) => {
           const joinShown = join !== null && places.some((place) => place.category === category.id);
-          const matched = category.groups.flatMap((group) => group.rows.filter((row) => shown.has(row.key)));
+          const matched = byCategory.get(category.id) ?? [];
           // A category with no match draws nothing: hidden sections cost a one-letter search their
           // groups and slots, and a keystroke that brings one back draws only its boxes (GroupList).
           if (!joinShown && matched.length === 0) return null;
@@ -221,7 +195,7 @@ const Results = memo(function Results({ query, rows, revision, devBuild, join }:
                 .map((row) => row.key)
                 .join("\n")}
               join={joinShown ? join : null}
-              places={joinShown ? shownPlaces : null}
+              places={joinShown ? placeKeys : null}
             />
           );
         })}
@@ -239,6 +213,40 @@ type PriorFilter = {
 };
 
 const keySet = (keys: string) => new Set(keys ? keys.split("\n") : []);
+
+/**
+ * The last filter's query, inputs and matches: a key that adds text to the query tests only the rows
+ * the last one matched (search.ts `narrows`). A cache of a pure function, kept out of the component
+ * (the React Compiler compiles no component that writes a value it holds), so a render React drops
+ * leaves it right, and any inputs but the last filter all rows.
+ */
+let lastFilter: PriorFilter | null = null;
+
+function filterNarrowing(query: string, rows: SearchInputs["rows"], revision: number, devBuild: boolean) {
+  const last = lastFilter;
+  const within =
+    last &&
+    last.rows === rows &&
+    last.revision === revision &&
+    last.devBuild === devBuild &&
+    narrows(query, last.query)
+      ? last.matches
+      : undefined;
+  const matches = filterRows({
+    query,
+    // valueOf (store.ts) as it reads `state.rows`: the owner's value, else the schema's default.
+    valueOf: (key) => {
+      const row = rows.get(key);
+      return row ? row.value : rowsByKey.get(key)?.default;
+    },
+    devBuild,
+    scope: "user",
+    revision,
+    within,
+  });
+  lastFilter = { query, rows, revision, devBuild, matches };
+  return matches;
+}
 
 /** A category's crumb: its page's title, unless the page is the category itself. */
 const crumbOf = (category: Category) => {
@@ -266,9 +274,11 @@ const ResultCategory = memo(function ResultCategory({
   matched: string;
   first: string;
   join: DevicesJoinState | null;
-  places: ReadonlySet<string> | null;
+  /** The join places search shows, one key per line. */
+  places: string | null;
 }) {
   const shown = useMemo(() => keySet(matched), [matched]);
+  const only = useMemo(() => (places === null ? null : keySet(places)), [places]);
   const eager = useMemo(() => keySet(first), [first]);
   const pet = category.id === "chief";
   const petRows = useMemo(
@@ -301,9 +311,9 @@ const ResultCategory = memo(function ResultCategory({
       {() => (
         <>
           {petRows && petRows.size > 0 && <ChiefPetCard visibleRows={petRows} />}
-          {join && places && (
+          {join && only && (
             <Suspense fallback={null}>
-              <JoinGroup join={join} only={places} />
+              <JoinGroup join={join} only={only} />
             </Suspense>
           )}
           <GroupList groups={groups} shown={shown} eager={eager} />
