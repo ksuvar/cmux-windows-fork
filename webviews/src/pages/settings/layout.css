@@ -388,6 +388,22 @@
   --sketch-lines: 4;
 }
 
+/* A search category not drawn yet (GroupList's SearchCategory): one box under its title, about as
+   tall as its matching groups would be (each a box as below, its card's border and spacing, and a
+   title line for the titled ones). */
+.category-sketch {
+  height: calc(
+    var(--sketch-groups, 1) * (2px + var(--ds-space-5)) +
+      var(--sketch-titled, 0) * (var(--text-detail) * 1.35 + var(--ds-space-2)) +
+      var(--sketch-rows, 1) *
+      max(
+        var(--look-row-min-h, var(--row-min)),
+        calc(2 * var(--row-pad-y) + 1.3em + var(--text-detail) * 1.35)
+      ) +
+      var(--sketch-more-lines, 0) * var(--text-detail) * 1.35
+  );
+}
+
 /* A search group not drawn yet (GroupList's SearchGroup): one box inside its card, about as tall as
    its rows' sketches together (`--sketch-rows`, and `--sketch-more-lines` past each one's first). */
 .group-sketch {

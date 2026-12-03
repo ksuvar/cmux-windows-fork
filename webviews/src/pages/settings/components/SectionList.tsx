@@ -97,32 +97,17 @@ export const SectionList = memo(function SectionList({
   const link = (category: Category) => {
     const mark = badge(state, category.id);
     return (
-      <SectionLink<AnyRouter, string, string>
+      <SectionEntry
         key={category.id}
-        to="/settings/$section"
-        params={{ section: category.id }}
-        activeOptions={{ exact: true }}
-        activeProps={{}}
-        className="section-link"
-        draggable={false}
-        data-section-link={category.id}
+        category={category}
         currentPage={category.id === current}
-        onClick={() => onSelect(category.id)}
-      >
-        <span className="section-icon" data-category={category.id}>
-          <CategoryIcon categoryId={category.id} symbol={category.symbol} />
-        </span>
-        <span className="section-name">{text(category.title)}</span>
-        {betaChips && isExperimentalCategory(category.id) && <BetaChip />}
-        {mark && (
-          <span className={`badge badge-${mark}`} data-badge={mark}>
-            <Icon name={mark} />
-            <span className="visually-hidden">
-              {mark === "warning" ? t("settingsPage.problems", settingsFileName(state.host)) : t(BADGE_TEXT[mark])}
-            </span>
-          </span>
-        )}
-      </SectionLink>
+        beta={betaChips && isExperimentalCategory(category.id)}
+        mark={mark}
+        markLabel={
+          mark === "warning" ? t("settingsPage.problems", settingsFileName(state.host)) : mark ? t(BADGE_TEXT[mark]) : ""
+        }
+        onSelect={onSelect}
+      />
     );
   };
   // Each run of categories sits under its small header (Look and Feel, AI, ...), the layout the
@@ -157,6 +142,51 @@ export const SectionList = memo(function SectionList({
         ),
       )}
     </nav>
+  );
+});
+
+/** One category's link. A memo: a search's first key (and the key that ends it) unmarks the shown
+ * category, which drew all ~30 router links again for the one whose mark changed (each builds its
+ * location: Chromium profile, 2026-12-03). */
+const SectionEntry = memo(function SectionEntry({
+  category,
+  currentPage,
+  beta,
+  mark,
+  markLabel,
+  onSelect,
+}: {
+  category: Category;
+  currentPage: boolean;
+  beta: boolean;
+  mark: "warning" | "lock" | null;
+  markLabel: string;
+  onSelect: (section: string) => void;
+}) {
+  return (
+    <SectionLink<AnyRouter, string, string>
+      to="/settings/$section"
+      params={{ section: category.id }}
+      activeOptions={{ exact: true }}
+      activeProps={{}}
+      className="section-link"
+      draggable={false}
+      data-section-link={category.id}
+      currentPage={currentPage}
+      onClick={() => onSelect(category.id)}
+    >
+      <span className="section-icon" data-category={category.id}>
+        <CategoryIcon categoryId={category.id} symbol={category.symbol} />
+      </span>
+      <span className="section-name">{text(category.title)}</span>
+      {beta && <BetaChip />}
+      {mark && (
+        <span className={`badge badge-${mark}`} data-badge={mark}>
+          <Icon name={mark} />
+          <span className="visually-hidden">{markLabel}</span>
+        </span>
+      )}
+    </SectionLink>
   );
 });
 

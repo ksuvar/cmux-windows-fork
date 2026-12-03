@@ -1,4 +1,15 @@
-import { memo, startTransition, useCallback, useEffect, useMemo, useState, Fragment, type CSSProperties } from "react";
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  Fragment,
+  type CSSProperties,
+  type FocusEvent,
+  type ReactNode,
+} from "react";
 import type { SchemaRow } from "../schema";
 import type { CategoryGroup } from "../categories";
 import { locale, text } from "../strings";
@@ -191,6 +202,98 @@ const rowsOf = (group: CategoryGroup | ArrangedGroup, keys: string) => {
   return group.rows.filter((row) => wanted.has(row.key));
 };
 
+/** Which end of a box the focus came in at: the end a hand-off named (`data-enter`, a category that
+ * drew its groups as boxes, useFocusAfterDraw), else from the element the focus left. */
+const enteredFrom = (event: FocusEvent<HTMLElement>): "first" | "last" => {
+  const named = event.currentTarget.dataset.enter;
+  if (named === "first" || named === "last") return named;
+  const from = event.relatedTarget;
+  const below =
+    from instanceof Node && (event.currentTarget.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  return below ? "last" : "first";
+};
+
+/** A sketched category's height (layout.css `.category-sketch`): its matching groups, those with
+ * a title, and their rows as a group's box counts them. */
+const categorySketchStyle = (groups: (CategoryGroup | ArrangedGroup)[], shown: ReadonlySet<string>) => {
+  let count = 0;
+  let titled = 0;
+  let rows = 0;
+  let more = 0;
+  for (const group of groups) {
+    let matched = 0;
+    for (const row of group.rows)
+      if (shown.has(row.key)) {
+        matched += 1;
+        more += Number(sketchLines(row)) - 1;
+      }
+    if (matched === 0) continue;
+    count += 1;
+    rows += matched;
+    if (!(group as ArrangedGroup).untitled) titled += 1;
+  }
+  return {
+    "--sketch-groups": String(count),
+    "--sketch-titled": String(titled),
+    "--sketch-rows": String(rows),
+    "--sketch-more-lines": String(more),
+  } as CSSProperties;
+};
+
+/**
+ * A category in the search results: its title over its matching groups. Until it holds one of the
+ * search's first rows (`eager`) or comes near the viewport, the groups are one empty box about as
+ * tall as they are (`.category-sketch`): a one-letter search matches some 25 categories and 80
+ * groups, and a box per group still cost the key most of its work for groups no window shows (VM
+ * ablation, 2026-12-03: the first letters' p50 60 ms drawing every category's groups, 33 ms drawing
+ * two). Up and Down step onto the box (keyboard.ts): its groups draw and the first stop (or the last,
+ * when the focus came from below) takes the focus.
+ */
+export function SearchCategory({
+  id,
+  eager,
+  title,
+  groups,
+  shown,
+  children,
+}: {
+  id: string;
+  eager: boolean;
+  title: ReactNode;
+  /** The groups the drawn category lists, for the box's height. */
+  groups: (CategoryGroup | ArrangedGroup)[];
+  shown: ReadonlySet<string>;
+  /** The category's groups (and cards), drawn once it is near. */
+  children: () => ReactNode;
+}) {
+  const [drawn, setDrawn] = useState(eager);
+  if (eager && !drawn) setDrawn(true);
+  const draw = useCallback(() => setDrawn(true), []);
+  const near = useNearViewport<HTMLElement>(!drawn, draw);
+  const handOff = useFocusAfterDraw(drawn, near, "[data-row-key], .search-slot[data-sketch], [data-group-sketch]");
+  return (
+    <section ref={near} className="result-section" data-section={id} data-open="">
+      {title}
+      {drawn ? (
+        children()
+      ) : (
+        <div
+          className="category-sketch"
+          data-group-sketch=""
+          data-category-sketch=""
+          tabIndex={-1}
+          style={categorySketchStyle(groups, shown)}
+          onFocus={(event) => {
+            if (event.target !== event.currentTarget) return;
+            handOff(enteredFrom(event));
+            setDrawn(true);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
 /** A sketched group's height (layout.css `.group-sketch`): its rows, and the detail lines past each one's first. */
 const groupSketchStyle = (rows: SchemaRow[]) =>
   ({
@@ -260,10 +363,7 @@ const SearchGroup = memo(function SearchGroup({
               style={sketchStyle}
               onFocus={(event) => {
                 if (event.target !== event.currentTarget) return;
-                const from = event.relatedTarget;
-                const below =
-                  from instanceof Node && (event.currentTarget.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-                handOff(below ? "last" : "first");
+                handOff(enteredFrom(event));
                 setDrawn(true);
               }}
             />

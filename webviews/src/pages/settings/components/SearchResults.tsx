@@ -9,7 +9,7 @@ import { rowsByKey } from "../schema";
 import { t, text } from "../strings";
 import { CHIEF_PET_ROWS } from "../cardRows";
 import { AskCmuxRow } from "./AskCmuxRow";
-import { GroupList } from "./GroupList";
+import { GroupList, SearchCategory } from "./GroupList";
 import { Button } from "../../../ui/Button";
 
 /** Each category's page title (the sidebar section that holds it), for a result's crumb. */
@@ -55,8 +55,8 @@ function withoutPetRows(groups: readonly CategoryGroup[]): CategoryGroup[] {
  * page then the category ("AI › Agents"; a page's own category is just its name), so a result says
  * where it lives among the six pages (findings G6, the search-first layout's results). Only
  * matching categories, groups and rows draw, at once, as a keystroke's results should (no motion on
- * what the keyboard changes many times a minute); a group far from the viewport is one box until a
- * scroll brings it near (GroupList's SearchGroup). Page-only places match beside the rows (search.ts `PagePlace`): Settings >
+ * what the keyboard changes many times a minute); a category or group far from the viewport is one
+ * box until a scroll brings it near (GroupList's SearchCategory and SearchGroup). Page-only places match beside the rows (search.ts `PagePlace`): Settings >
  * Devices' join consent switches show, live, under Devices.
  */
 // A memo component: the page draws again on any change to its state (the host's lists among them),
@@ -72,6 +72,20 @@ export const SearchResults = memo(function SearchResults({ query, paused = false
   const [kept, setKept] = useState(live);
   if (!paused && kept !== live) setKept(live);
   const { rows, revision, devBuild, join } = paused ? kept : live;
+  // The list takes the inputs themselves: the key that ends a search pauses the results with the
+  // inputs they showed, and draws none of them again.
+  return <Results query={query} rows={rows} revision={revision} devBuild={devBuild} join={join} />;
+});
+
+type SearchInputs = ReturnType<typeof searchInputs>;
+
+const Results = memo(function Results({
+  query,
+  rows,
+  revision,
+  devBuild,
+  join,
+}: { query: string } & SearchInputs) {
   const store = useStore();
   const categories = useMemo(() => shownCategories(devBuild), [devBuild]);
   const matches = useMemo(
@@ -182,31 +196,49 @@ export const SearchResults = memo(function SearchResults({ query, paused = false
             )
           : null;
         const groups = pet ? withoutPetRows(category.groups) : category.groups;
+        // A category holding one of the first rows, the last match, a join place or Pet rows draws
+        // at once; any other is one box until it comes near the viewport (SearchCategory).
+        const now =
+          joinShown ||
+          (petRows !== null && petRows.size > 0) ||
+          groups.some((group) => group.rows.some((row) => eager.has(row.key)));
         return (
-          <section className="result-section" key={category.id} data-section={category.id} data-open="">
-            <h2 className="result-section-title">
-              {crumb(category) && (
-                <>
-                  <span className="result-section-page">{crumb(category)}</span>
-                  <span className="result-section-crumb" aria-hidden="true">
-                    {" › "}
-                  </span>
-                </>
-              )}
-              {text(category.title)}
-            </h2>
-            {petRows && petRows.size > 0 && (
-              <Suspense fallback={null}>
-                <ChiefPetCard query={query} visibleRows={petRows} />
-              </Suspense>
+          <SearchCategory
+            key={category.id}
+            id={category.id}
+            eager={now}
+            groups={groups}
+            shown={shown}
+            title={
+              <h2 className="result-section-title">
+                {crumb(category) && (
+                  <>
+                    <span className="result-section-page">{crumb(category)}</span>
+                    <span className="result-section-crumb" aria-hidden="true">
+                      {" › "}
+                    </span>
+                  </>
+                )}
+                {text(category.title)}
+              </h2>
+            }
+          >
+            {() => (
+              <>
+                {petRows && petRows.size > 0 && (
+                  <Suspense fallback={null}>
+                    <ChiefPetCard query={query} visibleRows={petRows} />
+                  </Suspense>
+                )}
+                {joinShown && join && (
+                  <Suspense fallback={null}>
+                    <JoinGroup join={join} only={shownPlaces} query={query} />
+                  </Suspense>
+                )}
+                <GroupList groups={groups} query={query} shown={shown} eager={eager} />
+              </>
             )}
-            {joinShown && join && (
-              <Suspense fallback={null}>
-                <JoinGroup join={join} only={shownPlaces} query={query} />
-              </Suspense>
-            )}
-            <GroupList groups={groups} query={query} shown={shown} eager={eager} />
-          </section>
+          </SearchCategory>
         );
       })}
     </div>

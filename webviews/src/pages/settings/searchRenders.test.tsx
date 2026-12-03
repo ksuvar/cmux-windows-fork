@@ -109,3 +109,28 @@ test("a keystroke draws no category link", async () => {
   await changeValue(field(), "font");
   expect(renders.end().rerendered).toBe(0);
 });
+
+test("a search's first key and the key that ends it draw only the category link whose mark changes", async () => {
+  // The shown category's link loses its mark as a search starts and takes it back as it ends: the
+  // other ~22 links drew again for nothing (2026-12-03).
+  page = await renderPage({ path: "/settings/general" });
+  const renders = rowRenders();
+  renders.begin(page.container, "[data-section-link]");
+  await changeValue(field(), "f");
+  expect(renders.end()).toMatchObject({ rerendered: 1, wasted: 0 });
+  renders.begin(page.container, "[data-section-link]");
+  await changeValue(field(), "");
+  expect(renders.end()).toMatchObject({ rerendered: 1, wasted: 0 });
+});
+
+test("the key that ends a search draws the results list no more", async () => {
+  // The results pause with the inputs they showed: the list drew every shown category again, for
+  // the same DOM (2026-12-03).
+  page = await renderPage({ path: "/settings/general" });
+  await changeValue(field(), "fon");
+  const results = () => page!.container.querySelector("[data-search-results]")!;
+  const listProps = propsOf(results());
+  await changeValue(field(), "");
+  expect(results().isConnected).toBe(true);
+  expect(propsOf(results())).toBe(listProps);
+});
