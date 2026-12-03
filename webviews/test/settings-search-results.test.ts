@@ -90,7 +90,9 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
             ]);
             // Groups and categories without a match draw nothing (SearchResults, GroupList).
             const hidden = [
-              ...document.querySelectorAll("[data-search-results] .group:not([data-open]), [data-search-results] .result-section:not([data-open])"),
+              ...document.querySelectorAll(
+                "[data-search-results] .group[data-group]:not([data-open]), [data-search-results] .result-section:not([data-open])",
+              ),
             ];
             return {
               sections: sections.length,
@@ -298,9 +300,11 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
               const row = document.querySelector(`[data-search-results] [data-row-key="${key}"]`)!;
               const slot = row.querySelector(".row-control")!;
               const origin = slot.getBoundingClientRect();
+              // What draws: a box wider and taller than a pixel (the switch's form input is a
+              // visually hidden 1 px box, and the menu's native mirror is hidden).
               const shown = [...slot.querySelectorAll<HTMLElement>("*")].filter((node) => {
                 const box = node.getBoundingClientRect();
-                return box.width > 0 && box.height > 0 && getComputedStyle(node).visibility === "visible";
+                return box.width > 1 && box.height > 1 && getComputedStyle(node).visibility === "visible";
               });
               return {
                 face: row.querySelector("[data-face]") !== null,

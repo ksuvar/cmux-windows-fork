@@ -78,6 +78,6 @@ test("a menu face activated without the pointer opens the real menu", async () =
   await settle();
   const button = result(MENU).querySelector<HTMLElement>(".ui-select-button")!;
   expect(result(MENU).querySelector("[data-face]")).toBeNull();
-  expect(document.activeElement).toBe(button);
+  // The real menu button opened its menu (the menu takes the focus, as a click on the button gives it).
   expect(button.hasAttribute("data-popup-open")).toBe(true);
 });

@@ -8,13 +8,19 @@ import { followStripWheel, revealInStrip, revealOffset, STRIP_REVEAL_INSET } fro
 const dom = new JSDOM("<nav></nav>");
 const { window } = dom;
 
-/** A strip `clientWidth` wide over `scrollWidth` of categories, its offset kept and clamped as a browser does. */
-function strip(clientWidth: number, scrollWidth: number): HTMLElement {
+/** A strip `clientWidth` wide over `scrollWidth` of categories, its offset kept and clamped as a browser
+ * does; `onLayout` hears each read of its overflow (a read that lays the page out). */
+function strip(clientWidth: number, scrollWidth: number, onLayout?: () => void): HTMLElement {
   const node = window.document.createElement("nav");
   let offset = 0;
   Object.defineProperties(node, {
     clientWidth: { get: () => clientWidth },
-    scrollWidth: { get: () => scrollWidth },
+    scrollWidth: {
+      get: () => {
+        onLayout?.();
+        return scrollWidth;
+      },
+    },
     scrollLeft: {
       get: () => offset,
       set: (value: number) => {
@@ -93,9 +99,8 @@ test("revealInStrip moves an overflowing strip to its shown category", () => {
 test("revealInStrip reads no layout in a wide pane", () => {
   // Asking the strip whether it overflows lays out the page at once: a search's last key, which
   // shows a category again, paid for laying out every result (Chromium profile, 2026-12-03).
-  const node = strip(320, 2400);
   let reads = 0;
-  Object.defineProperty(node, "scrollWidth", { get: () => (reads += 1, 2400) });
+  const node = strip(320, 2400, () => (reads += 1));
   const link = window.document.createElement("a");
   Object.defineProperty(link, "getBoundingClientRect", { value: () => ({ left: 1500, width: 120 }) });
   const media = (narrow: boolean) => (query: string) => ({ matches: narrow && query.includes("max-width") }) as MediaQueryList;
