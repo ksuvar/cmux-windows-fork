@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { type AnyRouter, createLink } from "@tanstack/react-router";
 import { useSettingsState } from "../context";
 import { categoryRows, shownSidebarSections, type Category, type SidebarSection } from "../categories";
@@ -61,7 +61,13 @@ const SectionLink = createLink(function SectionAnchor({
  * so it never marks a section the page is not showing. The last section, More, starts closed (one
  * settings area, David Beyer 2026-11-20: Settings felt overwhelming), so the top level stays short;
  * it opens on a click, and while one of its categories is shown. */
-export function SectionList({ current, onSelect }: { current: string | null; onSelect: (section: string) => void }) {
+export const SectionList = memo(function SectionList({
+  current,
+  onSelect,
+}: {
+  current: string | null;
+  onSelect: (section: string) => void;
+}) {
   const state = useSettingsState();
   const betaChips = useBetaChips();
   // A narrow pane's strip (sectionStrip.ts): its edges fade where categories are past them, a wheel
@@ -152,7 +158,7 @@ export function SectionList({ current, onSelect }: { current: string | null; onS
       )}
     </nav>
   );
-}
+});
 
 /**
  * A section drawn closed (More): its header is a button with the count of its categories and a

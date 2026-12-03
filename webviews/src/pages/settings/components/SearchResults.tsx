@@ -39,10 +39,10 @@ const FIRST_FRAME_ROWS = 12;
 /**
  * Matching rows from every category, editable in place, grouped by category under a crumb, its
  * page then the category ("AI › Agents"; a page's own category is just its name), so a result says
- * where it lives among the six pages (findings G6, the search-first layout's results). Every
- * row keeps its slot while the filter is on: a row that stops matching hides and one that starts
- * matching shows, at once, as a keystroke's results should (no motion on what the keyboard changes
- * many times a minute). Page-only places match beside the rows (search.ts `PagePlace`): Settings >
+ * where it lives among the six pages (findings G6, the search-first layout's results). Only
+ * matching categories, groups and rows draw, at once, as a keystroke's results should (no motion on
+ * what the keyboard changes many times a minute); a group far from the viewport is one box until a
+ * scroll brings it near (GroupList's SearchGroup). Page-only places match beside the rows (search.ts `PagePlace`): Settings >
  * Devices' join consent switches show, live, under Devices.
  */
 // A memo component: the page draws again on any change to its state (the host's lists among them),
@@ -87,9 +87,9 @@ export const SearchResults = memo(function SearchResults({ query, paused = false
   }, [devBuild, modelMatches.models, query]);
   const router = useSettingsRouter();
   const empty = shown.size === 0 && places.length === 0 && pages.length === 0 && !modelMatches.cloud;
-  // The first matching rows in the page's order draw their editors at once; the others when they come
-  // near the viewport (GroupList's SearchSlot), so a keystroke costs the rows a window shows, not
-  // every match.
+  // The first matching rows in the page's order draw their editors at once; the others, and their
+  // groups, when they come near the viewport (GroupList), so a keystroke costs the rows a window
+  // shows, not every match.
   const eager = useMemo(() => {
     const first = new Set<string>();
     let last: string | undefined;
@@ -110,7 +110,7 @@ export const SearchResults = memo(function SearchResults({ query, paused = false
     return name && name !== text(category.title) ? name : null;
   };
   return (
-    <div className="search-results" data-search-results="">
+    <div className="search-results" data-search-results="" data-matches={shown.size}>
       <div className="empty" data-open={empty ? "" : undefined} hidden={!empty}>
         <p>{t("settingsPage.noResults")}</p>
         {empty && query.trim() ? <AskCmuxRow words={query} onAsk={() => void store.askCmux(query)} /> : null}
@@ -155,7 +155,9 @@ export const SearchResults = memo(function SearchResults({ query, paused = false
       )}
       {categories.map((category) => {
         const joinShown = join !== null && places.some((place) => place.category === category.id);
-        const open = joinShown || category.groups.some((group) => group.rows.some((row) => shown.has(row.key)));
+        // A category with no match draws nothing: hidden sections cost a one-letter search their
+        // groups and slots, and a keystroke that brings one back draws only its boxes (GroupList).
+        if (!joinShown && !category.groups.some((group) => group.rows.some((row) => shown.has(row.key)))) return null;
         const pet = category.id === "chief";
         const petRows = pet
           ? new Set(
@@ -171,13 +173,7 @@ export const SearchResults = memo(function SearchResults({ query, paused = false
               .filter((group) => group.rows.length > 0)
           : category.groups;
         return (
-          <section
-            className="result-section"
-            key={category.id}
-            data-section={category.id}
-            data-open={open ? "" : undefined}
-            hidden={!open}
-          >
+          <section className="result-section" key={category.id} data-section={category.id} data-open="">
             <h2 className="result-section-title">
               {crumb(category) && (
                 <>

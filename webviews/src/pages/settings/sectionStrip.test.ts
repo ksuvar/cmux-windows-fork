@@ -89,3 +89,27 @@ test("revealInStrip moves an overflowing strip to its shown category", () => {
   revealInStrip(column, link);
   expect(column.scrollLeft).toBe(0);
 });
+
+test("revealInStrip reads no layout in a wide pane", () => {
+  // Asking the strip whether it overflows lays out the page at once: a search's last key, which
+  // shows a category again, paid for laying out every result (Chromium profile, 2026-12-03).
+  const node = strip(320, 2400);
+  let reads = 0;
+  Object.defineProperty(node, "scrollWidth", { get: () => (reads += 1, 2400) });
+  const link = window.document.createElement("a");
+  Object.defineProperty(link, "getBoundingClientRect", { value: () => ({ left: 1500, width: 120 }) });
+  const media = (narrow: boolean) => (query: string) => ({ matches: narrow && query.includes("max-width") }) as MediaQueryList;
+  const own = window.matchMedia;
+  try {
+    window.matchMedia = media(false);
+    revealInStrip(node, link);
+    expect(reads).toBe(0);
+    expect(node.scrollLeft).toBe(0);
+    window.matchMedia = media(true);
+    revealInStrip(node, link);
+    expect(reads).toBeGreaterThan(0);
+    expect(node.scrollLeft).toBeGreaterThan(0);
+  } finally {
+    window.matchMedia = own;
+  }
+});

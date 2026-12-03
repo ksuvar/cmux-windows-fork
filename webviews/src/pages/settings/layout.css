@@ -386,6 +386,19 @@
   --sketch-lines: 4;
 }
 
+/* A search group not drawn yet (GroupList's SearchGroup): one box inside its card, about as tall as
+   its rows' sketches together (`--sketch-rows`, and `--sketch-more-lines` past each one's first). */
+.group-sketch {
+  height: calc(
+    var(--sketch-rows, 1) *
+      max(
+        var(--look-row-min-h, var(--row-min)),
+        calc(2 * var(--row-pad-y) + 1.3em + var(--text-detail) * 1.35)
+      ) +
+      var(--sketch-more-lines, 0) * var(--text-detail) * 1.35
+  );
+}
+
 
 /* P4: a scope override or an MDM lock, inline on its setting. */
 .row-managed {

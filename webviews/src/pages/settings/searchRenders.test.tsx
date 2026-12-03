@@ -1,9 +1,9 @@
-// Settings search keeps every category and a slot per row mounted (SearchResults, GroupList),
-// hidden while its row does not match; a slot draws its row's editor once the row matched near the
-// viewport (nearViewport.ts; this DOM has no IntersectionObserver, so every matched row draws). A
-// keystroke draws again only the slots whose match changed and the matching rows (their highlight
-// follows the query), and a change elsewhere in the page's state (the host's lists, a write to a
-// row that is not shown) does not run the filter or draw a slot again (visible-only rules 2 and 3).
+// Settings search draws only the matching categories, groups and rows (SearchResults, GroupList);
+// a group draws its rows once it is near the viewport, and a slot its row's editor likewise
+// (nearViewport.ts; this DOM has no IntersectionObserver, so every matching group and row draws). A
+// keystroke draws again only the slots whose highlight changed, and a change elsewhere in the page's
+// state (the host's lists, a write to a row that is not shown) does not run the filter or draw a slot
+// again (visible-only rules 2 and 3).
 import { act } from "react";
 import { afterAll, afterEach, expect, test } from "bun:test";
 import { installDom } from "./testDom";
@@ -39,21 +39,29 @@ const mark = () => {
 };
 const drewAgain = (slot: Element) => marked.has(slot) && marked.get(slot) !== propsOf(slot);
 
-test("a keystroke draws no slot whose row stayed out of the results", async () => {
+test("the results hold a slot per matching row and none for the rows that do not match", async () => {
   page = await renderPage({ path: "/settings/general" });
+  const results = () => page!.container.querySelector<HTMLElement>("[data-search-results]")!;
+  await changeValue(field(), "f");
+  // A one-letter search matches some hundreds of rows; each has one slot (the Chief Pet card draws
+  // its own rows), and no row outside the matches has one, hidden or not.
+  const matches = Number(results().getAttribute("data-matches"));
+  expect(matches).toBeGreaterThan(100);
+  expect(slots().length).toBeLessThanOrEqual(matches);
+  expect(slots().length).toBeGreaterThan(matches - 10);
+  expect([...slots()].every(open)).toBe(true);
+  expect(results().querySelectorAll("section[hidden]").length).toBe(0);
   await changeValue(field(), "fon");
-  // Every row of every category has a slot: the schema's size, not the person's data.
-  expect(slots().length).toBeGreaterThan(300);
   const before = mark();
   await changeValue(field(), "font");
-  const shown = [...slots()].filter(open).length;
-  expect(shown).toBeGreaterThan(0);
-  const stayedOut = [...slots()].filter((slot) => !before.get(slot) && !open(slot));
-  expect(stayedOut.length).toBeGreaterThan(300);
-  expect(stayedOut.filter(drewAgain).length).toBe(0);
-  // Only the matching rows (their highlight follows the query) and those whose match changed draw again.
-  const changed = [...slots()].filter((slot) => before.get(slot) !== open(slot)).length;
-  expect([...slots()].filter(drewAgain).length).toBeLessThanOrEqual(shown + changed);
+  const narrower = Number(results().getAttribute("data-matches"));
+  expect(narrower).toBeGreaterThan(0);
+  expect(slots().length).toBeLessThanOrEqual(narrower);
+  // The rows that stopped matching left; those that kept matching kept their slot.
+  const kept = [...slots()].filter((slot) => before.has(slot));
+  expect(kept.length).toBe(slots().length);
+  // Only the slots whose highlight changed draw again.
+  expect([...slots()].filter(drewAgain).length).toBeLessThanOrEqual(kept.length);
 });
 
 test("a change to the host's lists neither filters again nor draws a slot", async () => {
@@ -88,4 +96,16 @@ test("a keystroke draws no matched row whose title, summary and key show none of
   expect(density.querySelector("mark")).toBeNull();
   const family = [...slots()].find((slot) => keyOf(slot) === "terminal.fontFamily")!;
   expect([...family.querySelectorAll("mark")].map((mark) => mark.textContent?.toLowerCase())).toContain("font");
+});
+
+test("a keystroke draws no category link", async () => {
+  // The category list's ~30 router links each built their location again on every key (Chromium
+  // profile, 2026-12-03): the list takes a select that lives as long as the page.
+  page = await renderPage({ path: "/settings/general" });
+  await changeValue(field(), "fo");
+  const renders = rowRenders();
+  renders.begin(page.container, "[data-section-link]");
+  await changeValue(field(), "fon");
+  await changeValue(field(), "font");
+  expect(renders.end().rerendered).toBe(0);
 });
