@@ -54,7 +54,7 @@ const JoinGroup = lazy(() => import("./DevicesCard").then(({ JoinGroup }) => ({ 
 
 /** Matching rows that draw their editors in a search's first frame (more than a window shows), and
  * the last matching row: End, Vim's G and Emacs' M-> reach it before the rows above it draw. */
-const FIRST_FRAME_ROWS = 12;
+const FIRST_FRAME_ROWS = 0;
 
 // The Chief category's groups without the rows its Pet card draws: one list per schema, so each
 // group keeps its object across keys and its memoized SearchGroup skips the keys that leave it as is.
