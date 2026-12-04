@@ -188,7 +188,7 @@ extension BrowserChromeView {
         )
         guard resolved != toolbarLayout else { return }
         toolbarLayout = resolved
-        forwardButton.isHidden = !resolved.showsForward
+        forwardButton.isHidden = !resolved.showsForward || hosted.rowField.defersHistory
         extensionToolbar.visibleLimit = resolved.visiblePinned
     }
 

@@ -47,6 +47,7 @@ public final class NewTabOmnibarRow: NSView, ToolbarEdgeHosting {
         chrome = BrowserChromeView(tab: page, suggestionEngine: engine, navigation: false)
         super.init(frame: .zero)
         chrome.handlesDefaultShortcuts = false // shortcuts route through the action registry, as in a browser pane
+        chrome.hosted.rowField.isNewTabRow = true
         chrome.cardClip = cardClip
         chrome.translatesAutoresizingMaskIntoConstraints = false
         addSubview(chrome)
@@ -105,6 +106,27 @@ public final class NewTabOmnibarRow: NSView, ToolbarEdgeHosting {
     public var meetsTabStrip: Bool {
         get { chrome.meetsTabStrip }
         set { chrome.meetsTabStrip = newValue }
+    }
+}
+
+/// The row's field in the pane's tab row (``OmnibarPlacement``): the row's chrome answers.
+extension NewTabOmnibarRow: PaneTabRowFieldHosting {
+    public func takeTabRowField(_ offer: PaneTabRowFieldOffer?, from pane: AnyObject) -> PaneTabRowFieldTake? { chrome.hosted.rowField.takeTabRowField(offer, from: pane) }
+    public var onTabRowFieldChange: (() -> Void)? {
+        get { chrome.hosted.rowField.onTabRowFieldChange }
+        set { chrome.hosted.rowField.onTabRowFieldChange = newValue }
+    }
+
+    /// A pane's own field row (``OmnibarPlacement/everywhere``): a tab with no address field of its own (a terminal, a
+    /// chat) shows this one at the start of the tab row, with no toolbar buttons. `open`: a committed address;
+    /// `focusPage`: the keyboard goes back to the pane's content.
+    public static func paneField(key: String, cardClip: NSView, suggestions: (any BrowserTab) -> OmniboxSuggestionEngine,
+                                 history: (any BrowserHistoryStore)?, open: @escaping @MainActor (URL) -> Void,
+                                 focusPage: @escaping @MainActor () -> Void) -> NewTabOmnibarRow {
+        let actions = Actions(open: { url, _ in open(url) }, focusPage: focusPage, press: { _, _ in }, extensions: { nil })
+        let row = NewTabOmnibarRow(key: key, cardClip: cardClip, suggestions: suggestions, history: history, actions: actions)
+        row.chrome.hosted.rowField.showFieldOnly()
+        return row
     }
 }
 

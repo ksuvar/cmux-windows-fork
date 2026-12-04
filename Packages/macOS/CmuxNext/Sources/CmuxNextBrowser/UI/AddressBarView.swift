@@ -223,7 +223,7 @@ public final class AddressBarView: NSView {
             backdropTop,
             backdrop.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            density.bind(chip.leadingAnchor.constraint(equalTo: leadingAnchor)) { OmnibarStyle.chipLeading },
+            density.bind(chip.leadingAnchor.constraint(equalTo: leadingAnchor)) { [weak self] in OmnibarStyle.chipLeading + BrowserTabRowField.contentInset(of: self) },
             chip.centerYAnchor.constraint(equalTo: centerYAnchor),
             density.bind(chip.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)) { OmnibarStyle.chipSize },
             density.bind(chip.heightAnchor.constraint(equalToConstant: 0)) { OmnibarStyle.chipSize },

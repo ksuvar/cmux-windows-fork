@@ -117,9 +117,22 @@ public nonisolated struct OmnibarMetrics: Equatable, Sendable {
     /// ``current`` derived afresh from the density, Interface Size and cmux.json's overrides.
     @MainActor static var derived: OmnibarMetrics {
         let overrides = OmnibarGlassAppearance.current
-        return OmnibarMetrics(tokens: Metrics.tokens, height: overrides.height, fontSize: overrides.fontSize,
+        var (height, fontSize) = (overrides.height, overrides.fontSize)
+        // The field in the tab row is a tab: its height and its title's size, in every row while the placement is on
+        // (prototype: one global size, so the field keeps its size when it moves between the two rows).
+        if OmnibarPlacement.current != .toolbar {
+            height = height ?? Double(Metrics.tabHeight)
+            fontSize = fontSize ?? Double(Typography.tabTitleSize(Metrics.tokens) * Typography.userScale)
+        }
+        var metrics = OmnibarMetrics(tokens: Metrics.tokens, height: height, fontSize: fontSize,
                               textScale: Typography.userScale, rowHeight: Metrics.tokens.tokens["omnibarHeight"].map { Metrics.scale(CGFloat($0)) } ?? Metrics.tabHeight, glyphSide: Metrics.toolbarGlyphSize,
                               buttonSide: Metrics.tabBarControlSide)
+        // Exact, where the rules above round to whole points: Compact's and Spacious's tab title is a half point off one.
+        if OmnibarPlacement.current != .toolbar {
+            if overrides.height == nil { metrics.barHeight = Metrics.tabHeight }
+            if overrides.fontSize == nil { metrics.fontSize = Typography.tabTitle.pointSize }
+        }
+        return metrics
     }
 
     private static func clamp(_ value: Double, _ range: ClosedRange<Double>) -> Double {

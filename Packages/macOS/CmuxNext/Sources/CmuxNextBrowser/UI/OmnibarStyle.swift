@@ -235,6 +235,7 @@ enum OmnibarStyle {
     @MainActor static func cardTopOutset(bar: NSView) -> CGFloat {
         let design = DesignSettings.shared
         guard design.tabBarPosition == .top, !design.verticalTabs, design.tabBarOrder == .aboveToolbar, meetsTabStrip(bar) else { return 0 }
+        if BrowserTabRowField.isInTabRow(bar) { return token("omnibarPopupTopOutset") ?? 3 } // a field beside the tabs: Helium's 3 pt above it
         let scale = bar.window?.backingScaleFactor ?? 2
         let chrome = PaneChromeMetrics.current
         let toolbarPadding = barTop(scale: scale)

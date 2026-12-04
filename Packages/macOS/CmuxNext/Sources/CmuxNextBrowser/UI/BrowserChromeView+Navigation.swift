@@ -26,53 +26,20 @@ extension BrowserChromeView {
     /// Pins the navigation group at the toolbar's leading inset, and the field after it, or at the inset without it.
     func installNavigation(_ navigation: NSStackView, scale: @escaping @MainActor () -> CGFloat) {
         let afterNavigation = density.bind(addressBar.leadingAnchor.constraint(equalTo: navigation.trailingAnchor)) { OmnibarStyle.barMargin(scale: scale()) }
-        let atInset = density.bind(addressBar.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor)) { OmnibarStyle.toolbarInset }
+        let atInset = density.bind(addressBar.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor)) { [weak self] in self?.hosted.rowField.leading ?? OmnibarStyle.toolbarInset }
         (hosted.fieldAfterNavigation, hosted.fieldAtInset) = (afterNavigation, atInset)
         NSLayoutConstraint.activate([
-            density.bind(navigation.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor)) { OmnibarStyle.toolbarInset },
+            density.bind(navigation.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor)) { [weak self] in self?.hosted.rowField.navigationLeading ?? OmnibarStyle.toolbarInset },
             navigation.centerYAnchor.constraint(equalTo: addressBar.centerYAnchor),
             showsNavigation ? afterNavigation : atInset,
         ])
         navigation.isHidden = !showsNavigation
     }
 
-    /// Shows or hides Back, Forward and Reload. `animated`: the row takes its new layout now and the render server shows
-    /// the change on the `move` spring (``MotionMove``, additive: no main-thread work per frame), so the motion runs
-    /// from the commit of the tab switch that asked for it. A per-frame layout of the row froze for about 150 ms after
-    /// a switch, while the window's commits waited on the page (recorded 2026-12-02), then jumped. At once with Reduce
-    /// Motion, speed off, or no window. A change during a slide stacks on it, from what is on screen.
+    /// Shows or hides Back, Forward and Reload (``BrowserTabRowField/changeNavigation(animated:_:)``).
     public func setShowsNavigation(_ shows: Bool, animated: Bool) {
-        guard shows != showsNavigation, let afterNavigation = hosted.fieldAfterNavigation, let atInset = hosted.fieldAtInset else { return }
-        showsNavigation = shows
-        hosted.change += 1
-        let change = hosted.change
-        let group = navigationGroup
-        let move = animated ? MotionMove.spring(.move, in: Motion.overlays, window: window) : nil
-        if move != nil { toolbar.layoutSubtreeIfNeeded() } // the place the slide starts from
-        let fromX = addressBar.frame.minX
-        let fromAlpha = group.isHidden ? 0 : group.alphaValue
-        NSLayoutConstraint.deactivate([shows ? atInset : afterNavigation])
-        NSLayoutConstraint.activate([shows ? afterNavigation : atInset])
-        group.isHidden = false
-        group.alphaValue = shows ? 1 : 0
-        guard let move else {
-            group.isHidden = !shows
-            group.alphaValue = 1
-            return
-        }
-        toolbar.layoutSubtreeIfNeeded()
-        let offset = fromX - addressBar.frame.minX
-        CATransaction.begin()
-        CATransaction.setMainCompletion { [weak self] in
-            // The group leaves once its fade ends, unless a newer change brought it back.
-            guard let self, self.hosted.change == change, !self.showsNavigation else { return }
-            self.navigationGroup.isHidden = true
-            self.navigationGroup.alphaValue = 1
-        }
-        let key = "navigation.slide.\(change)"
-        group.layer?.add(move.additive("opacity", from: fromAlpha - (shows ? 1 : 0), to: 0), forKey: key)
-        if offset != 0 { addressBar.slideLeadingEdge(by: offset, move: move, key: key) }
-        CATransaction.commit()
+        guard shows != showsNavigation else { return }
+        hosted.rowField.changeNavigation(animated: animated) { showsNavigation = shows }
     }
 }
 
@@ -91,6 +58,8 @@ struct HostedRow {
     /// Counts ``BrowserChromeView/setShowsNavigation(_:animated:)`` changes: a fade's end hides the group only if no
     /// newer change came.
     var change = 0
+    /// The field in the pane's tab row (``OmnibarPlacement``).
+    let rowField = BrowserTabRowField()
 
     init(showsNavigation: Bool) { self.showsNavigation = showsNavigation }
 
@@ -110,25 +79,34 @@ struct HostedRow {
 public struct OmnibarRowMorph {
     private let to: BrowserChromeView
     private let shows: Bool
+    /// The two rows differ in Back, Forward and Reload.
+    private let navigates: Bool
+    /// Where the row that showed drew (``OmnibarPlacement`` in the tab row: the rows can sit in two places).
+    private let snapshot: OmnibarRowSnapshot?
 
-    /// Nil unless the pane goes from one kind of row to the other (with navigation, without it). Then the next row
-    /// takes the layout of the row that showed, at once.
+    /// Nil unless the pane goes from one kind of row to the other (with navigation, without it), or the field may sit
+    /// in the tab row. Then the next row takes the layout of the row that showed, at once.
     public init?(from: BrowserChromeView?, to: BrowserChromeView?) {
-        guard let from, let to, from !== to, from.showsNavigation != to.showsNavigation else { return nil }
+        guard let from, let to, from !== to else { return nil }
+        navigates = from.showsNavigation != to.showsNavigation
+        snapshot = OmnibarPlacement.current == .toolbar ? nil : from.hosted.rowField.snapshot()
+        guard navigates || snapshot != nil else { return nil }
         self.to = to
         shows = to.showsNavigation
-        to.setShowsNavigation(!shows, animated: false)
+        if navigates { to.setShowsNavigation(!shows, animated: false) }
     }
 
     /// After the next row is in `pane`: lay out the toolbar row (or `pane` when the chrome has not been sized yet)
     /// so the slide starts at the previous row's layout, then move the row to its own layout.
     public func run(in pane: NSView) {
-        if to.bounds.width > 0 {
+        // A field in the tab row takes its place from the pane's layout, so the pane lays out for it.
+        if snapshot == nil, to.bounds.width > 0 {
             to.toolbar.layoutSubtreeIfNeeded()
         } else {
             pane.layoutSubtreeIfNeeded()
         }
-        to.setShowsNavigation(shows, animated: true)
+        if let snapshot { to.hosted.rowField.move(from: snapshot) }
+        if navigates { to.setShowsNavigation(shows, animated: true) }
     }
 }
 

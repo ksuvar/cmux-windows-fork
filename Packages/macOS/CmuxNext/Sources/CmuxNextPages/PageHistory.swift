@@ -12,3 +12,10 @@ public protocol PageHistory: AnyObject {
     /// False when there is nothing newer.
     @discardableResult func goForward() -> Bool
 }
+
+/// A view whose page has its own history for the window's Back and Forward now (a browser tab whose address field,
+/// in the tab row beside them, leaves its own two buttons out); nil: the page keeps its own buttons.
+@MainActor
+public protocol PageHistoryProviding: AnyObject {
+    var windowPageHistory: (any PageHistory)? { get }
+}

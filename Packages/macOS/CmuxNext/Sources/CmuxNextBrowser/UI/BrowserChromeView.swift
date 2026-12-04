@@ -146,7 +146,7 @@ public final class BrowserChromeView: NSView {
 
     /// R101: the toolbar height on this window's pixel grid (else the main screen's).
     var currentToolbarHeight: CGFloat {
-        OmnibarStyle.toolbarHeight(scale: window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
+        hosted.rowField.height ?? OmnibarStyle.toolbarHeight(scale: window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
     }
 
     /// Zoom per site (`SiteZoomLevels`).
@@ -283,8 +283,8 @@ public final class BrowserChromeView: NSView {
         // rows mirrored, the page on top (`ToolbarEdgeConstraints`).
         toolbarEdge.top += [
             toolbar.topAnchor.constraint(equalTo: topAnchor),
-            density.bind(addressBar.topAnchor.constraint(equalTo: toolbar.topAnchor)) {
-                OmnibarStyle.barTop(scale: scale()) // R101 gaps
+            density.bind(addressBar.topAnchor.constraint(equalTo: toolbar.topAnchor)) { [weak self] in
+                self?.hosted.rowField.barTop ?? OmnibarStyle.barTop(scale: scale()) // R101 gaps; the tabs' top in the tab row
             },
             separator.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
             progressLine.bottomAnchor.constraint(equalTo: separator.bottomAnchor),
@@ -315,13 +315,13 @@ public final class BrowserChromeView: NSView {
             toolbar.leadingAnchor.constraint(equalTo: leadingAnchor),
             toolbar.trailingAnchor.constraint(equalTo: trailingAnchor),
             toolbarHeight,
-            density.bind(extensionSlot.leadingAnchor.constraint(equalTo: addressBar.trailingAnchor)) { OmnibarStyle.barMargin(scale: scale()) },
+            hosted.rowField.keep(density.bind(extensionSlot.leadingAnchor.constraint(equalTo: addressBar.trailingAnchor)) { OmnibarStyle.barMargin(scale: scale()) }, of: self),
             density.bind(toolbarButtons.leadingAnchor.constraint(equalTo: extensionSlot.trailingAnchor)) { OmnibarStyle.buttonSpacing(scale: scale()) },
             // Just under required, the one link of the row that gives: a pane's content area starts at zero size, where
             // the row cannot fit. With every link required AppKit broke links inside the omnibar there and the long URL
             // then ran past the star to the window's edge once the pane was wide (BrowserToolbarZeroSizeTests).
-            density.bind(toolbarButtons.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor).prioritized(.init(999))) {
-                -OmnibarStyle.toolbarTrailingInset
+            density.bind(toolbarButtons.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor).prioritized(.init(999))) { [weak self] in
+                -(self?.hosted.rowField.trailing ?? OmnibarStyle.toolbarTrailingInset)
             },
             // On the omnibar's vertical center, wherever the row places the omnibar.
             toolbarButtons.centerYAnchor.constraint(equalTo: addressBar.centerYAnchor),
@@ -362,7 +362,7 @@ public final class BrowserChromeView: NSView {
         reloadButton.target = self
         reloadButton.action = #selector(reloadOrStop)
         addressBar.onPageInfo = { [weak self] in self?.pageInfo.toggle() }
-        addressBar.onEvent = { [weak self] event in self?.omnibarEvent(event) }
+        addressBar.onEvent = { [weak self] event in self?.hosted.rowField.note(event); self?.omnibarEvent(event) }
         addressBar.pageTitle = { [weak self] in self?.tab.state.title ?? self?.wakingAddress?.title }
         addressBar.onTypedHTTPSUpgrade = { [weak self] url in
             guard let self else { return }
@@ -437,7 +437,7 @@ public final class BrowserChromeView: NSView {
     private func render() {
         let state = tab.state
         backButton.isEnabled = state.canGoBack
-        forwardButton.isEnabled = state.canGoForward
+        forwardButton.isEnabled = state.canGoForward; hosted.rowField.noteHistory(back: state.canGoBack, forward: state.canGoForward)
 
         let loading = state.showsLoad
         if loading != showsStop {
@@ -474,7 +474,7 @@ public final class BrowserChromeView: NSView {
         // Auto Layout may defer a subtree's frames: the address bar's (the card follows it after this pass), and a
         // page bar's glass two levels down on its first show (its hole in the page would be empty).
         for view in [addressBar as NSView] + pageBars.shown.map(\.bar) { view.layoutSubtreeIfNeeded() }
-        addressBar.followLayout()
+        addressBar.followLayout(); hosted.rowField.report()
         updateOcclusion()
         fitLinkStatus()
         syncPageOverlays()

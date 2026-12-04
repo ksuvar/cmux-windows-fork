@@ -6,7 +6,7 @@ import CmuxNextIcons
 
 /// Borderless icon button with gray hover and press fills (no accent color).
 final class ChromeIconButton: ClickableButton {
-    private let density = DensityBinding()
+    let density = DensityBinding()
     /// The pack icon the button draws (`BrowserToolbarReport.icons`).
     private(set) var iconName = IconName.placeholder
     private var iconLabel = ""
@@ -76,7 +76,7 @@ final class ChromeIconButton: ClickableButton {
 
     /// The button's side: a toolbar button's on the window's pixels (square on a 1x display too), else the overlay's.
     private func side(toolbar: Bool) -> CGFloat {
-        toolbar ? OmnibarStyle.buttonSize(scale: OmnibarStyle.scale(of: self)) : BrowserMetrics.controlHeight
+        toolbar ? BrowserTabRowField.navigationSide(of: self) ?? OmnibarStyle.buttonSize(scale: OmnibarStyle.scale(of: self)) : BrowserMetrics.controlHeight
     }
 
     /// A move to a screen with another scale snaps the side again.

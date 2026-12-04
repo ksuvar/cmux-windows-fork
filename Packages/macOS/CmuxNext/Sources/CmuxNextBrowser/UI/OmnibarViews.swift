@@ -15,6 +15,20 @@ final class OmnibarPillView: NSView {
     /// fade here kept the focusing click's editing fill from showing for
     /// several frames after the press (omnibar mouse-down latency).
     var state: State = .idle { didSet { if oldValue != state { refresh(animated: false) } } }
+    /// The bar sits in the tab row (``OmnibarPlacement``): at rest it takes this share of the selected tab's fill (the
+    /// tabs dim theirs in a window that is not main). Nil: the bar's own fill.
+    var tabFillShare: CGFloat? { didSet { if oldValue != tabFillShare { refresh(animated: false) } } }
+
+    private var tabFill: NSColor? { tabFillShare.map { Palette.selectionFill.withAlphaComponent(Palette.selectionFill.alphaComponent * $0) } }
+
+    /// Shows the bar `offset` points wider than it is now, its leading edge in place, and moves it back on `move`.
+    func slideWidth(by offset: CGFloat, move: MotionMove, key: String) {
+        for target in [layer, ringLayer.superlayer == nil ? nil : ringLayer] {
+            guard let target else { continue }
+            target.add(move.additive("bounds.size.width", from: offset, to: 0), forKey: key)
+            if target.anchorPoint.x != 0 { target.add(move.additive("position.x", from: offset * target.anchorPoint.x, to: 0), forKey: key + ".x") }
+        }
+    }
     /// Where the pointer is now (`OmnibarPointer`): a hide, a tab switch or
     /// a window change under a still pointer clears it.
     private var hover: PointerHover?
@@ -178,10 +192,15 @@ final class OmnibarPillView: NSView {
     private func applyShape() {
         // Open, the pill is the card's top: it takes the card's corner, so its fill does not square off the card's
         // rounder top corners (`OmnibarStyle.cardCornerRadius`).
+        // In the tab row the bar is a tab: the tab's radius and its corner curve (`TabStripMetrics.cornerRadius`).
+        let asTab = tabFillShare != nil && state != .card
+        let height = bounds.height > 0 ? bounds.height : OmnibarStyle.barHeight
         let radius = state == .card ? OmnibarStyle.cardCornerRadius
-            : look.resolvedCornerRadius(barHeight: bounds.height > 0 ? bounds.height : OmnibarStyle.barHeight)
+            : asTab ? min(DesignSettings.shared.tabShape.fillCornerRadius(Metrics.tabCornerRadius, height: height, tabHeight: Metrics.tabHeight), height / 2)
+            : look.resolvedCornerRadius(barHeight: height)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        for shape in [layer, ringLayer] { shape?.cornerCurve = asTab ? Metrics.tabCornerCurve : .continuous }
         layer?.cornerRadius = radius
         glass?.cornerRadius = radius
         placeRing(radius: radius)
@@ -227,7 +246,7 @@ final class OmnibarPillView: NSView {
                 } else {
                     // The flat fill (`AddressBarSurface`): a tonal step over the
                     // toolbar that keeps a see-through window's transparency.
-                    fill = state == .idle ? OmnibarStyle.barFill(barState, coverage: look.backgroundOpacity) : OmnibarStyle.cardFill
+                    fill = state == .idle ? (isHovering ? nil : tabFill) ?? OmnibarStyle.barFill(barState, coverage: look.backgroundOpacity) : OmnibarStyle.cardFill
                 }
                 // The backing layer takes no implicit action, so the fill
                 // fades with an explicit animation: it eases between rest,
