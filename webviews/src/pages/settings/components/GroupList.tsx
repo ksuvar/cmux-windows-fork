@@ -73,8 +73,9 @@ export function GroupList({
   groups: (CategoryGroup | ArrangedGroup)[];
   focus?: string | null;
   shown?: ReadonlySet<string>;
-  /** With a search: the matching rows that draw their editors in the search's first frame (those a
-   * window shows first); the others, and their groups, draw when they come near the viewport. */
+  /** With a search: the matching rows that draw their editors with the search's first render (its
+   * last match, which End reaches); the others, and their groups, draw when they show on screen
+   * (before that frame paints) or come near the viewport (nearViewport.ts). */
   eager?: ReadonlySet<string>;
   /** The category page's own title; its groups' titles leave it out (shownGroupTitle). */
   pageTitle?: string;
@@ -238,8 +239,8 @@ const categorySketchStyle = (groups: (CategoryGroup | ArrangedGroup)[], shown: R
 };
 
 /**
- * A category in the search results: its title over its matching groups. Until it holds one of the
- * search's first rows (`eager`) or comes near the viewport, the groups are one empty box about as
+ * A category in the search results: its title over its matching groups. Until it holds the
+ * search's last row (`eager`) or shows on screen or comes near the viewport, the groups are one empty box about as
  * tall as they are (`.category-sketch`): a one-letter search matches some 25 categories and 80
  * groups, and a box per group still cost the key most of its work for groups no window shows (VM
  * ablation, 2026-12-03: the first letters' p50 60 ms drawing every category's groups, 33 ms drawing
@@ -300,7 +301,7 @@ const groupSketchStyle = (rows: SchemaRow[]) =>
 
 /**
  * A group in the search results: its matching rows (`keys`, one per line) under its title. Until it
- * holds one of the search's first rows (`eager`) or comes near the viewport, its card is one empty
+ * holds the search's last row (`eager`) or shows on screen or comes near the viewport, its card is one empty
  * box about as tall as its rows (`.group-sketch`): a one-letter search matches some 80 groups and
  * 300 rows, and a slot per row cost the key 25 ms in the app, most of them for rows no window shows.
  * Up and Down step onto the box (keyboard.ts): it draws its rows and hands the focus to the first
@@ -319,7 +320,7 @@ const SearchGroup = memo(function SearchGroup({
   title: string;
   help: string | undefined;
   keys: string;
-  /** The group's rows among the search's first ones, one per line; empty for none. */
+  /** The group's rows that draw at once (the search's last row), one per line; empty for none. */
   eager: string;
 }) {
   const rows = useMemo(() => rowsOf(group, keys), [group, keys]);
@@ -367,8 +368,8 @@ const SearchGroup = memo(function SearchGroup({
 });
 
 /**
- * A matching row's slot in a drawn search group. Its editor draws once the row is among the search's
- * first rows (`eager`) or near the viewport; until then the slot is the row's sketch (sketchLines),
+ * A matching row's slot in a drawn search group. Its editor draws once the row is the search's last
+ * row (`eager`), on screen or near the viewport; until then the slot is the row's sketch (sketchLines),
  * about as tall as the row, so rows drawing above the viewport move nothing under it. Its props are
  * the row and plain values, so a keystroke draws only the slots whose edge changed.
  */

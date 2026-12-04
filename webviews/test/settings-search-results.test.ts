@@ -382,6 +382,69 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
         }
       });
 
+      test("a key paints its on-screen rows in its first frame, and nothing on screen moves after it", async () => {
+        const browser = await engine.launch({ headless: true });
+        try {
+          // A tall window shows more rows than a fixed count of first rows would draw.
+          const page = await browser.newPage({ viewport: { width: 1100, height: 1600 } });
+          await page.goto(`${base}/?mock`);
+          await page.addStyleTag({ content: utilities });
+          await page.waitForSelector("[data-settings-search]");
+          await page.waitForFunction(() =>
+            document.getAnimations().every((animation) => animation.playState !== "running"),
+          );
+          await page.focus("[data-settings-search]");
+          // Each frame, before it paints (requestAnimationFrame): the sketches on screen in the results
+          // and the rows on screen with their places. The observer reports only after a paint, so a
+          // row it alone drew showed its sketch for a frame; a sketch as tall as its row, it moved
+          // nothing, but its row's text and editor came a frame late.
+          await page.evaluate(() => {
+            type Frame = { sketches: number; rows: string[] };
+            const frames: Frame[] = [];
+            (window as unknown as { searchFrames: Frame[] }).searchFrames = frames;
+            let left = 300;
+            const tick = () => {
+              const results = document.querySelector("[data-search-results]");
+              if (results) {
+                const view = document.querySelector("main.content")!.getBoundingClientRect();
+                const onScreen = (element: Element) => {
+                  const box = element.getBoundingClientRect();
+                  return box.height > 0 && box.bottom > view.top && box.top < view.bottom;
+                };
+                frames.push({
+                  sketches: [...results.querySelectorAll(".search-slot[data-sketch], [data-group-sketch]")].filter(
+                    onScreen,
+                  ).length,
+                  rows: [...results.querySelectorAll("[data-row-key]")]
+                    .filter(onScreen)
+                    .map((row) => `${row.getAttribute("data-row-key")}@${Math.round(row.getBoundingClientRect().top)}`),
+                });
+              }
+              if (--left > 0 && frames.length < 10) requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          });
+          await page.keyboard.type("e");
+          await page.waitForFunction(
+            () => (window as unknown as { searchFrames: unknown[] }).searchFrames.length >= 10,
+          );
+          // Down on the same key's results selects the first result, a drawn row.
+          await page.keyboard.press("ArrowDown");
+          const result = await page.evaluate(() => ({
+            frames: (window as unknown as { searchFrames: { sketches: number; rows: string[] }[] }).searchFrames,
+            focused: document.activeElement?.getAttribute("data-row-key") ?? null,
+            first: document.querySelector("[data-search-results] [data-row-key]")?.getAttribute("data-row-key"),
+          }));
+          const [first] = result.frames;
+          expect(first!.rows.length).toBeGreaterThan(12);
+          expect(result.frames.map((frame) => frame.sketches)).toEqual(result.frames.map(() => 0));
+          expect(result.frames.filter((frame) => frame.rows.join() !== first!.rows.join())).toEqual([]);
+          expect(result.focused).toBe(result.first!);
+        } finally {
+          await browser.close();
+        }
+      });
+
       test("a search result's switch and menu look the same before and after they draw", async () => {
         const browser = await engine.launch({ headless: true });
         try {
@@ -440,6 +503,45 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
             expect(after.slot).toEqual(before.slot);
             expect(after.parts).toEqual(before.parts);
           }
+        } finally {
+          await browser.close();
+        }
+      });
+
+      test("the category page a search hides takes no room, no focus and no Tab stop, and shows again as it was", async () => {
+        const browser = await engine.launch({ headless: true });
+        try {
+          const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+          await search(page, "font");
+          const hidden = await page.evaluate(() => {
+            const swap = document.querySelector<HTMLElement>("[data-category-page]")!;
+            const control = swap.querySelector<HTMLElement>("button, input, [tabindex='0']");
+            control?.focus();
+            return {
+              height: swap.getBoundingClientRect().height,
+              hasControl: control !== null,
+              focused: control !== null && document.activeElement === control,
+            };
+          });
+          // Kept laid out but skipped (layout.css content-visibility): no room, no focus.
+          expect(hidden.height).toBe(0);
+          expect(hidden.hasControl).toBe(true);
+          expect(hidden.focused).toBe(false);
+          // Tab from the field never lands on the hidden page.
+          await page.focus("[data-settings-search]");
+          for (let step = 0; step < 6; step += 1) {
+            await page.keyboard.press("Tab");
+            const onPage = await page.evaluate(
+              () => document.activeElement?.closest("[data-category-page]:not([data-shown])") != null,
+            );
+            expect(onPage).toBe(false);
+          }
+          await page.fill("[data-settings-search]", "");
+          await page.waitForSelector("[data-category-page][data-shown]");
+          const shown = await page.evaluate(
+            () => document.querySelector("[data-category-page]")!.getBoundingClientRect().height,
+          );
+          expect(shown).toBeGreaterThan(0);
         } finally {
           await browser.close();
         }

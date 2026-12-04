@@ -52,10 +52,6 @@ function ChiefPetCard({ visibleRows }: { visibleRows: ReadonlySet<string> }) {
 // Settings > Devices' join consent switches, likewise, when a search first matches one.
 const JoinGroup = lazy(() => import("./DevicesCard").then(({ JoinGroup }) => ({ default: JoinGroup })));
 
-/** Matching rows that draw their editors in a search's first frame (more than a window shows), and
- * the last matching row: End, Vim's G and Emacs' M-> reach it before the rows above it draw. */
-const FIRST_FRAME_ROWS = 12;
-
 // The Chief category's groups without the rows its Pet card draws: one list per schema, so each
 // group keeps its object across keys and its memoized SearchGroup skips the keys that leave it as is.
 const petFree = new WeakMap<readonly CategoryGroup[], CategoryGroup[]>();
@@ -116,22 +112,15 @@ const Results = memo(function Results({ query, rows, revision, devBuild, join }:
   }, [devBuild, modelMatches.models, query]);
   const router = useSettingsRouter();
   const empty = shown.size === 0 && places.length === 0 && pages.length === 0 && !modelMatches.cloud;
-  // The first matching rows in the page's order draw their editors at once; the others, and their
-  // groups, when they come near the viewport (GroupList), so a keystroke costs the rows a window
-  // shows, not every match.
+  // No row draws with the key's first render: each category, group and row draws when it shows on
+  // screen (before the frame paints, nearViewport.ts) or comes near the viewport, so a keystroke
+  // costs the rows a window shows, not every match, nor a fixed count of first rows wherever they
+  // are. The last matching row draws at once: End, Vim's G and Emacs' M-> reach it before the rows
+  // above it draw. The Chief Pet card's rows count too: a Chief category whose Pet rows hold the
+  // last match draws at once with its card.
   const eager = useMemo(() => {
-    const first = new Set<string>();
-    let last: string | undefined;
-    // The matches are in the page's order. The Chief Pet card's rows count too: a Chief category
-    // whose Pet rows are among the first matches, or hold the last one, draws at once with its card
-    // (End reaches it).
-    for (const match of matches)
-      for (const row of match.rows) {
-        if (first.size < FIRST_FRAME_ROWS) first.add(row.key);
-        last = row.key;
-      }
-    if (last) first.add(last);
-    return first;
+    const last = matches.findLast((match) => match.rows.length > 0)?.rows.at(-1)?.key;
+    return new Set(last ? [last] : []);
   }, [matches]);
   return (
     // The query reaches the marked texts alone (Highlight): no row, slot or group draws again for its marks.

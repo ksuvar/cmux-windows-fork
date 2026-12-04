@@ -49,16 +49,41 @@ function watch(node: Element, near: () => void): () => void {
   };
 }
 
+/** Whether the element shows in its scroller's visible part (or the window's) now: a box with no
+ * height (not laid out, or in a hidden page) does not. */
+function onScreen(element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  if (box.height <= 0) return false;
+  const root = scrollerOf(element);
+  const view = root ? root.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+  return box.bottom > view.top && box.top < view.bottom;
+}
+
 /**
  * The ref of an element that waits to draw: while `waiting`, `near` runs once the element comes
  * near the viewport (at once without IntersectionObserver). A ref, not state: a slot's mount draws
  * it once.
+ *
+ * An element already on screen draws before the frame paints: the observer reports only after a
+ * paint, so a search that drew its rows only from the observer showed their sketches for a frame.
+ * The check reads the layout once per commit (the boxes are read together, before any state
+ * changes), and React draws what it asks for before the paint. The rows within half a viewport off
+ * screen draw a frame later, from the observer, where no one sees them.
  */
 export function useNearViewport<T extends Element>(waiting: boolean, near: () => void): RefObject<T | null> {
   const node = useRef<T | null>(null);
+  const asked = useRef(false);
+  useLayoutEffect(() => {
+    const element = node.current;
+    asked.current = false;
+    if (!waiting || !element || !onScreen(element)) return;
+    asked.current = true;
+    near();
+  }, [waiting, near]);
   useEffect(() => {
     const element = node.current;
-    if (!waiting || !element) return;
+    // Drawn on screen already (above): no observer to start and end.
+    if (!waiting || !element || asked.current) return;
     if (typeof IntersectionObserver === "undefined") {
       near();
       return;

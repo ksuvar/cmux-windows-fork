@@ -14,6 +14,7 @@ import { useSettingsState, useStore } from "../context";
 import { Icon } from "../icons";
 import { rowsByKey } from "../schema";
 import { text } from "../strings";
+import { onHiddenPage } from "../pageShown";
 import { BackdropLink } from "./BackdropLink";
 
 const BACKGROUND_KEY = "appearance.background";
@@ -537,6 +538,8 @@ export function BackgroundShelf({ focus = null }: { focus?: string | null }) {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // A search shows in the page's place: Escape is the search field's.
+      if (onHiddenPage(wrapRef.current)) return;
       if (document.querySelector(".ui-popup[data-open]")) return;
       event.preventDefault();
       event.stopPropagation();
