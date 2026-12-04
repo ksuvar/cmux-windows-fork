@@ -194,14 +194,14 @@ extension AgentPaneView {
         if let window, let eventWindow, eventWindow !== window, eventWindow.parent === window {
             return judgeChromium(event, eventWindow: eventWindow)
         }
-        guard let window, eventWindow === window else { return }
+        guard let window, eventWindow === window, let shown = pageInputView else { return }
         switch event.type {
         case .keyDown:
             // A repeat (held or posted) ends the Set Up press: Send on a repeat never opens setup.
             if event.isARepeat { return model.transport.gestures.repeatedKey() }
-            guard let wk = webKitViewIfLoaded, (window.firstResponder as? NSView)?.isDescendant(of: wk) == true, showsForInput else { return }
+            guard (window.firstResponder as? NSView)?.isDescendant(of: shown) == true, showsForInput else { return }
         default:
-            guard let wk = webKitViewIfLoaded, wk.bounds.contains(wk.convert(event.locationInWindow, from: nil)), showsForInput,
+            guard shown.bounds.contains(shown.convert(event.locationInWindow, from: nil)), showsForInput,
                   ownsClick(at: event.locationInWindow, in: window) else { return }
         }
         if !model.hostTouch.marked { model.hostTouch.mark(by: event) } // `showsForInput` above: a parked page has the pane's frame too, and gets no input
@@ -213,6 +213,13 @@ extension AgentPaneView {
         if event.type == .keyDown { model.transport.gestures.recordQuestionReturn(Self.isReturnKey(event)) }
         rememberLastFrameSoon() // what the person did shows in the frame a reload keeps (``AgentPaneDocumentCover``)
     }
+
+    /// The view that shows the chat's page in the pane's own window, whichever engine draws it: the shared page
+    /// host's ``PageWebView`` (its WebKit view, or the Chromium page that in-tree hosting puts inside it), else
+    /// the pane's own WebKit view. Never the page host's WebKit view alone: on a Chromium chat it is made only
+    /// when needed (https://github.com/manaflow-ai/cmux/pull/74366), so a check against it saw no page, recorded
+    /// no click, and every link in the chat opened nothing (https://github.com/manaflow-ai/cmux/issues/74662).
+    var pageInputView: NSView? { page.map { $0 as NSView } ?? webKitViewIfLoaded }
 
     /// The same for an event in the Chromium page's own window (a child of the pane's window): a key
     /// while the page has the keyboard, or a click on the page.
