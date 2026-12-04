@@ -75,7 +75,7 @@ import Testing
 
         // Cmd-T with the start setting: NewTabSlot begins the open and holds it for its move.
         let open = try #require(NewTabSuccession.begin(after: nil, in: model, services: services), "setup: the open did not start")
-        NewTabSuccession.placing(open, in: model)
+        NewTabSuccession.moving(open, in: model)
         // The daemon makes the tab at the end of its pane (surface 3), and its answer names it.
         pane.selectWhenReported(surface: SurfaceID(rawValue: 3))
         NewTabSuccession.made(SurfaceID(rawValue: 3), in: model, by: open)
@@ -92,7 +92,7 @@ import Testing
         #expect(fixture.strip == want, "the strip lists \(fixture.strip), want \(want): the new tab jumped to the end")
 
         // The move ends: the open ends by the order limit from then, as before.
-        NewTabSuccession.placed(open, in: model)
+        NewTabSuccession.moving(open, in: model, ended: true)
         #expect(NewTabSuccession.isOpen(in: model))
     }
 
