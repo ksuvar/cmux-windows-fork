@@ -486,7 +486,7 @@ final class PaneController: SurfacePresenter, PresentablePane {
             (entry.tab as? CEFTab)?.willShow(inPane: BrowserPaneID(rawValue: "pane-\(state.map { String(describing: $0.id) } ?? "-")-\(paneKey)")) // its pane's Chromium window
             BenchSpans.measure("switch.bindChrome") { view.browserChrome.bind(entry.tab, state: entry.state) }.onWindowHistoryChange = { [weak services] in services?.locationTrail.pageHistoryDidChange() } // the titlebar arrows walk the page's history while its field leaves its own out
         }
-        let morph = AgentPaneView.showOmnibarRow(content, key: key, after: rowBefore, paneRow: (view.rowField.ownRow as? NewTabOmnibarRow)?.chrome, machine: daemon.machineID, services: services) // a New Tab page shows a browser tab's own omnibar row; between the two, the row morphs
+        let morph = AgentPaneView.showOmnibarRow(content, key: key, after: rowBefore, paneRow: OmnibarPlacement.current == .everywhere ? (view.rowField.ownRow as? NewTabOmnibarRow)?.chrome : nil, machine: daemon.machineID, services: services) // a New Tab page shows a browser tab's own omnibar row; between the two, the row morphs
         DebugTabSwitch.mark(self, "content"); if let content { DebugTabSwitch.kind(self, content.kind.rawValue) }
         currentTabKey = key
         services.themes.applyPaneBackground(self, waitsForTerminal: content == nil && showsLiveTerminal) // a tab's own tint (no work while nothing is set)

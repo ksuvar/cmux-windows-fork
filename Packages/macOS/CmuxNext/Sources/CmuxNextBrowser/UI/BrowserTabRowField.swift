@@ -155,7 +155,7 @@ public final class BrowserTabRowField: PaneTabRowFieldHosting {
         let deferred = applied.defers
         applied = now
         placeNavigation()
-        if deferred != now.defers { onWindowHistoryChange?() } // the window's Back and Forward read this page's history, or the trail's alone again
+        if deferred != now.defers { history = nil; onWindowHistoryChange?() } // the window's Back and Forward read this page's history, or the trail's alone again
         chrome.addressBar.pill.tabFillShare = inRow ? (now.dims ? PaneTabRowFieldRow.backgroundWindowFillShare : 1) : nil
         chrome.density.reapply()
         chrome.needsLayout = true

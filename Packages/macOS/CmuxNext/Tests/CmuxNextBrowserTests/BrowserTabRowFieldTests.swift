@@ -137,6 +137,15 @@ import Testing
         chrome.layoutSubtreeIfNeeded()
         #expect(!chrome.backButton.isHidden && !chrome.forwardButton.isHidden && chrome.windowPageHistory == nil && changes == 3)
         #expect(group.frame.width == 3 * OmnibarStyle.starPlateSize + 2 * spacing)
+
+        // The page's history moves while the field has its own two. With the window's back again, the state the field
+        // told them last is news again.
+        field.noteHistory(back: false, forward: true)
+        _ = try #require(field.takeTabRowField(Self.offer(windowNavigates: true), from: Self.pane))
+        chrome.layoutSubtreeIfNeeded()
+        #expect(changes == 4)
+        field.noteHistory(back: true, forward: false)
+        #expect(changes == 5, "the window's buttons hear a state they heard before the field took the history back")
     }
 
     @Test func aFieldThatTookTheKeyboardBeforeTheRowCameIsOpenInIt() throws {

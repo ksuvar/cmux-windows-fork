@@ -38,7 +38,7 @@ import QuartzCore
         // The leading fade starts after the fixed pinned band, which never fades.
         let band = min(strip.scrollMapping.band, width)
         // After a field, a tab that starts at the edge is whole: the fade would dim it and soften no cut.
-        if followsField, edges.leading, strip.result.slots.contains(where: { !$0.isPinned && abs($0.x - band - strip.scrollOffset) < 0.5 }) {
+        if followsField, edges.leading, strip.result.slots.contains(where: { (band == 0 || !$0.isPinned) && abs($0.x - band - strip.scrollOffset) < 0.5 }) {
             edges.leading = false
         }
         let fade = min(strip.metrics.scrollFadeWidth, max(0, width - band) / 2) / max(width, 1)
