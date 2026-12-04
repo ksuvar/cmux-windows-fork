@@ -56,6 +56,15 @@ function watch(node: Element, near: () => void): () => void {
  */
 export function useNearViewport<T extends Element>(waiting: boolean, near: () => void): RefObject<T | null> {
   const node = useRef<T | null>(null);
+  useLayoutEffect(() => {
+    const element = node.current;
+    if (!waiting || !element) return;
+    const root = scrollerOf(element);
+    const top = root ? root.getBoundingClientRect().top : 0;
+    const bottom = root ? root.getBoundingClientRect().bottom : innerHeight;
+    const box = element.getBoundingClientRect();
+    if (box.height > 0 && box.bottom > top && box.top < bottom) near();
+  }, [waiting, near]);
   useEffect(() => {
     const element = node.current;
     if (!waiting || !element) return;
