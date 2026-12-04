@@ -7,7 +7,7 @@ import type { Rendered } from "./testing";
 
 const restore = installDom();
 afterAll(() => restore());
-const { changeValue, fire, renderCard, renderPage, run, settle } = await import("./testing");
+const { changeValue, click, fire, renderCard, renderPage, run, settle } = await import("./testing");
 const { AppearanceBar } = await import("./components/AppearanceBar");
 
 let page: Rendered | null = null;
@@ -70,4 +70,33 @@ test("while a search hides the page, its Cmd-Z is not the page's undo; shown aga
   page.container.querySelector("[data-category-page]")!.setAttribute("data-shown", "");
   await press();
   expect(page.store.getSnapshot().rows.get("appearance.backgroundOpacity")?.customized).toBe(false);
+});
+
+test("Return on the place the hidden page shows reveals its row again", async () => {
+  // Kept mounted, the page whose route already names the row (section and focus) drew nothing
+  // new for a second Return on it: the row was not scrolled to, and the focus stayed in the field.
+  page = await renderPage({ path: "/settings/general" });
+  const focusedRow = () => (document.activeElement as HTMLElement | null)?.closest("[data-row-key]")?.getAttribute("data-row-key");
+  await changeValue(field(), "appearance.backgroundOpacity");
+  await fire(field(), "keydown", { key: "Enter" });
+  expect(page.history.location.search).toBe("?focus=appearance.backgroundOpacity");
+  expect(focusedRow()).toBe("appearance.backgroundOpacity");
+  field().focus();
+  await changeValue(field(), "appearance.backgroundOpacity");
+  expect(page.container.querySelector("[data-search-results]")).not.toBeNull();
+  await fire(field(), "keydown", { key: "Enter" });
+  expect(page.history.location.search).toBe("?focus=appearance.backgroundOpacity");
+  expect(page.container.querySelector("[data-category-page][data-shown]")).not.toBeNull();
+  expect(focusedRow()).toBe("appearance.backgroundOpacity");
+});
+
+test("a search closes the Background popover the page drew over itself", async () => {
+  // The popover draws from the document's root (a portal): the page's skipped content does not hide it.
+  page = await renderPage({ path: "/settings/appearance", mock: { values: { "appearance.background": "none" } } });
+  const shelf = page.container.querySelector<HTMLElement>('[data-card="backgroundShelf"]')!;
+  await click(shelf.querySelector<HTMLButtonElement>('[data-bg-custom-seg="closed"] button')!);
+  expect(document.querySelector("[data-bg-shelf-drawer]")).not.toBeNull();
+  await changeValue(field(), "font");
+  expect(page.container.querySelector("[data-search-results]")).not.toBeNull();
+  expect(document.querySelector("[data-bg-shelf-drawer]")).toBeNull();
 });
