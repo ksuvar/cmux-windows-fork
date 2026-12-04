@@ -2,7 +2,7 @@ import { memo, useId, useRef, type ReactNode, type Ref, useState } from "react";
 import { ContextMenu, type ContextMenuItem } from "../../../ui/ContextMenu";
 import { useRowState, useStore, type RowState } from "../context";
 import { Editor, editorFace } from "../editors/Editor";
-import { MenuFace, SwitchFace, useFaceWake, type WakeHandlers } from "../editors/EditorFace";
+import { MenuFace, NumberFace, SwitchFace, useFaceWake, type WakeHandlers } from "../editors/EditorFace";
 import { Switch } from "../editors/ToggleEditor";
 import { FONT_PREVIEWS } from "../fontPreviewModel";
 import { Icon } from "../icons";
@@ -59,8 +59,8 @@ export const SettingRow = memo(function SettingRow({
   lazyEditor = false,
 }: {
   row: SchemaRow;
-  /** A search result: a switch or menu draws its face (EditorFace.tsx) until the pointer enters the
-   * row or the row takes the focus; then its real editor. */
+  /** A search result: a switch, menu or slider draws its face (EditorFace.tsx) until the pointer
+   * enters the row or the row takes the focus; then its real editor. */
   lazyEditor?: boolean;
   /** A search result: its key shows; the search's terms are marked in the title, summary and key
    * (Highlight, from the results' SearchMarks). */
@@ -135,6 +135,8 @@ export const SettingRow = memo(function SettingRow({
               <SwitchFace row={row} checked={state.value === true} disabled={disabled} labelId={labelId} />
             ) : face === "menu" ? (
               <MenuFace row={row} value={state.value} disabled={disabled} labelId={labelId} onOpen={lazy.open} />
+            ) : face === "number" ? (
+              <NumberFace row={row} value={state.value} disabled={disabled} labelId={labelId} />
             ) : (
               <Editor row={row} value={state.value} disabled={disabled} labelId={labelId} />
             )}

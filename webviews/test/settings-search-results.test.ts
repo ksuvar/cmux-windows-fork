@@ -518,7 +518,7 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
         }
       });
 
-      test("a search result's switch and menu look the same before and after they draw", async () => {
+      test("a search result's switch, menu and slider look the same before and after they draw", async () => {
         const browser = await engine.launch({ headless: true });
         try {
           // Tall enough that both rows show on screen, where a search draws its rows.
@@ -559,7 +559,7 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
                 }),
               };
             }, key);
-          for (const key of ["browser.showAgentCursor", "editor.cursorStyle"]) {
+          for (const key of ["browser.showAgentCursor", "editor.cursorStyle", "editor.cursorSurroundingLines"]) {
             const before = await look(key);
             expect(before.face).toBe(true);
             await page.hover(`[data-search-results] [data-row-key="${key}"] .row-title`);

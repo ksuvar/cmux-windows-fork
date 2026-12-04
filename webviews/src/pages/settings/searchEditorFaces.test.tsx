@@ -31,6 +31,26 @@ const enter = async (row: Element) => {
 
 const TOGGLE = "browser.showAgentCursor";
 const MENU = "editor.cursorStyle";
+const SLIDER = "editor.cursorSurroundingLines";
+
+/** A control's look and name, as the page draws it (not Base UI's state attributes). */
+const controls = (row: Element) =>
+  [...row.querySelectorAll<HTMLInputElement>(".row-control input")].map((input) => ({
+    class: input.className,
+    type: input.type,
+    value: input.value,
+    placeholder: input.placeholder,
+    disabled: input.disabled,
+    range: [input.min, input.max, input.step].join(" "),
+    style: input.getAttribute("style"),
+    label: input.getAttribute("aria-labelledby"),
+    mode: input.inputMode,
+    size: input.getAttribute("size"),
+    marks: ["data-inherited", "data-variant", "data-size", "data-disabled"]
+      .map((name) => input.getAttribute(name))
+      .join(" "),
+    sizer: input.parentElement?.getAttribute("data-value") ?? null,
+  }));
 
 test("a search result's switch and menu are faces until the pointer enters the row", async () => {
   page = await renderPage({ path: "/settings/general" });
@@ -112,4 +132,74 @@ test("a menu face activated without the pointer opens the real menu", async () =
   expect(result(MENU).querySelector("[data-face]")).toBeNull();
   // The real menu button opened its menu (the menu takes the focus, as a click on the button gives it).
   expect(button.hasAttribute("data-popup-open")).toBe(true);
+});
+
+test("a search result's slider is a face until the pointer enters the row, and its face draws as the slider does", async () => {
+  // Number rows were the largest kind left drawing its real editor in a search (VM ablation,
+  // 2026-12-04: p95 25 to 19.5 ms without them): Base UI's field and the slider's listeners.
+  page = await renderPage({ path: "/settings/general" });
+  await changeValue(field(), "cursor");
+  const slider = result(SLIDER);
+  expect(slider).not.toBeNull();
+  expect(slider.querySelector(".number-editor[data-face]")).not.toBeNull();
+  const face = controls(slider);
+  expect(face.map((control) => control.type)).toEqual(["range", "text"]);
+  await enter(slider);
+  expect(slider.querySelector("[data-face]")).toBeNull();
+  expect(controls(slider)).toEqual(face);
+});
+
+test("a slider face the keyboard focuses hands the focus to the same control of the real slider", async () => {
+  page = await renderPage({ path: "/settings/general" });
+  await changeValue(field(), "cursor");
+  await act(async () => result(SLIDER).querySelector<HTMLElement>('[data-face] input[type="text"]')!.focus());
+  await settle();
+  expect(result(SLIDER).querySelector("[data-face]")).toBeNull();
+  expect(document.activeElement).toBe(result(SLIDER).querySelector('.row-control input[type="text"]'));
+});
+
+test("a press on a slider face's field hands the focus to the real field", async () => {
+  // Review, 2026-12-04: the results drew under a still pointer, so no pointer entered the row; the
+  // press focused the read-only face and the typing went nowhere.
+  page = await renderPage({ path: "/settings/general" });
+  await changeValue(field(), "cursor");
+  const face = result(SLIDER).querySelector<HTMLElement>('[data-face] input[type="text"]')!;
+  await act(async () => {
+    face.dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true }));
+    face.focus();
+  });
+  await settle();
+  expect(result(SLIDER).querySelector("[data-face]")).toBeNull();
+  expect(document.activeElement).toBe(result(SLIDER).querySelector('.row-control input[type="text"]'));
+});
+
+test("a drag on a slider face previews each step and writes once, as the slider does", async () => {
+  page = await renderPage({ path: "/settings/general" });
+  await changeValue(field(), "cursor");
+  const face = result(SLIDER).querySelector<HTMLInputElement>('[data-face] input[type="range"]')!;
+  await act(async () => face.dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true })));
+  for (const step of ["3", "4", "5"]) await changeValue(face, step);
+  expect((ops(page.provider, "cmux.settings.set") as { key: string }[]).filter((op) => op.key === SLIDER)).toEqual([]);
+  await act(async () => face.dispatchEvent(new window.MouseEvent("pointerup", { bubbles: true })));
+  await settle();
+  expect((ops(page.provider, "cmux.settings.set") as { key: string }[]).filter((op) => op.key === SLIDER)).toEqual([
+    expect.objectContaining({ key: SLIDER, value: 5 }),
+  ]);
+});
+
+test("a slider face's thumb drag that ends with a mouseup alone ends the press, and the row wakes again", async () => {
+  // Review, 2026-12-04: WebKit ends a thumb drag with a mouseup and no pointerup; the press stayed
+  // held, and neither the pointer nor the focus drew the real slider after it.
+  page = await renderPage({ path: "/settings/general" });
+  await changeValue(field(), "cursor");
+  const face = result(SLIDER).querySelector<HTMLInputElement>('[data-face] input[type="range"]')!;
+  await act(async () => face.dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true })));
+  await changeValue(face, "7");
+  await act(async () => face.dispatchEvent(new window.MouseEvent("mouseup", { bubbles: true })));
+  await settle();
+  expect((ops(page.provider, "cmux.settings.set") as { key: string }[]).filter((op) => op.key === SLIDER)).toEqual([
+    expect.objectContaining({ key: SLIDER, value: 7 }),
+  ]);
+  await enter(result(SLIDER));
+  expect(result(SLIDER).querySelector("[data-face]")).toBeNull();
 });

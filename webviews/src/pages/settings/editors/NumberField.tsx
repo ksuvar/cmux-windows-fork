@@ -67,6 +67,6 @@ export function NumberField({
 }
 
 /** The text the field sizes to: the longer of the two. */
-function sizerText(shown: string, placeholder: string): string {
+export function sizerText(shown: string, placeholder: string): string {
   return placeholder.length > shown.length ? placeholder : shown;
 }

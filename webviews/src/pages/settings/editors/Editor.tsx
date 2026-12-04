@@ -41,11 +41,21 @@ const THEME_FILE_KEY = "appearance.themeFile";
  * plain switch or menu: "switch" for a toggle, "menu" for a choice; null for every other editor,
  * which draws itself.
  */
-export function editorFace(row: EditorProps["row"]): "switch" | "menu" | null {
+export function editorFace(row: EditorProps["row"]): "switch" | "menu" | "number" | null {
   if (row.kind === "toggle") return row.key === LIQUID_GLASS_KEY ? null : "switch";
+  if (row.kind === "number") return numberEditor(row) === "slider" ? "number" : null;
   if (row.kind === "choice")
     return row.key === ACCENT_KEY || row.key === MODE_KEY || row.key === DEFAULT_MACHINE_SIZE_KEY ? null : "menu";
   return null;
+}
+
+/** Which editor a number row draws. */
+function numberEditor(row: EditorProps["row"]): "zoom" | "discrete" | "duration" | "slider" {
+  if (row.key === "app.uiScale" || row.key === "agentPane.zoom") return "zoom";
+  if (row.key === "terminal.fontSize" || row.key === "editor.fontSize" || row.key === "editor.tabSize")
+    return "discrete";
+  // A time row with a wide range is a menu of durations; a slider would park its value at the start.
+  return isDuration(row) ? "duration" : "slider";
 }
 
 /** The editor for a row's kind. Every kind in the schema has one (editors.test.tsx). */
@@ -67,13 +77,12 @@ export function Editor(props: EditorProps): ReactNode {
       return <ChoiceOrNumberEditor {...props} />;
     case "choice_or_url":
       return <ChoiceOrUrlEditor {...props} />;
-    case "number":
-      if (row.key === "app.uiScale" || row.key === "agentPane.zoom") return <ZoomEditor {...props} />;
-      if (row.key === "terminal.fontSize" || row.key === "editor.fontSize" || row.key === "editor.tabSize") {
-        return <DiscreteNumberEditor {...props} />;
-      }
-      // A time row with a wide range is a menu of durations; a slider would park its value at the start.
-      return isDuration(row) ? <DurationEditor {...props} /> : <NumberEditor {...props} />;
+    case "number": {
+      const editor = numberEditor(row);
+      if (editor === "zoom") return <ZoomEditor {...props} />;
+      if (editor === "discrete") return <DiscreteNumberEditor {...props} />;
+      return editor === "duration" ? <DurationEditor {...props} /> : <NumberEditor {...props} />;
+    }
     case "color":
       return <ColorEditor {...props} />;
     case "theme":
