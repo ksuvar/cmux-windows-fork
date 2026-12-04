@@ -278,7 +278,7 @@ final class LocationTrailService {
             guard case .page(let id) = route, let key = controller.topPages.key(for: route) else { return nil }
             return TopPages.provider(id, services: services)?.history(for: key)
         }
-        guard case .page(let view)? = controller.focusedPane?.currentContent else { return nil }
+        guard case .page(let view)? = controller.focusedPane?.currentContent else { return (controller.focusedPane?.currentContent?.view as? any PageHistoryProviding)?.windowPageHistory } // a browser tab whose field leaves Back and Forward to the window's (`OmnibarPlacement`)
         return TopPages.provider(view.page, services: services)?.history(for: view.key)
     }
 

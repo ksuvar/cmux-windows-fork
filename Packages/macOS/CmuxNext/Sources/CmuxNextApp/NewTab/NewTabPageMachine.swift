@@ -47,10 +47,10 @@ extension AgentPaneView {
 
     /// A pane shows `content` as tab `key`: a New Tab page gets its row; the morph from `rowBefore`, run once the
     /// content is in the pane (skipped when animations are off so no redundant constraint flip or layout runs).
-    static func showOmnibarRow(_ content: TabContent?, key: String?, after rowBefore: BrowserChromeView?, machine: String?,
-                               services: AppServices) -> OmnibarRowMorph? {
+    static func showOmnibarRow(_ content: TabContent?, key: String?, after rowBefore: BrowserChromeView?, paneRow: BrowserChromeView? = nil,
+                               machine: String?, services: AppServices) -> OmnibarRowMorph? {
         if case .agent(let page) = content, let key, page.model.newTab != nil { page.attachOmnibarRow(key: key, machine: machine, services: services) }
-        guard let from = rowBefore, let to = omnibarRow(of: content?.view),
+        guard let from = rowBefore, let to = omnibarRow(of: content?.view) ?? paneRow, // no row of its own: the pane's field row, while it shows
               MotionMove.spring(.move, in: Motion.overlays, window: from.window ?? to.window) != nil else { return nil }
         return OmnibarRowMorph(from: from, to: to)
     }
