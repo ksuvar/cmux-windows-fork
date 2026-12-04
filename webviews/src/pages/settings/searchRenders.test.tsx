@@ -177,20 +177,25 @@ test("a first letter draws the Chief Pet card only once the Chief category comes
     await changeValue(field(), "e");
     // The lazy parts (the Pet card's code among them) have loaded: none of them drew.
     await settle();
-    const chief = page.container.querySelector("[data-search-results] [data-section='chief']");
-    expect(chief).not.toBeNull();
-    expect(chief!.querySelector("[data-category-sketch]")).not.toBeNull();
+    // The Chief category is far: one of a run of categories in one box (FarCategories).
+    expect(page.container.querySelector("[data-search-results] [data-section='chief']")).toBeNull();
+    const box = [...page.container.querySelectorAll<HTMLElement>("[data-search-results] [data-category-run]")].find(
+      (run) => run.dataset.categories!.split(" ").includes("chief"),
+    );
+    expect(box).toBeDefined();
     expect(page.container.querySelectorAll("[data-search-results] img").length).toBe(0);
     // Its box counts the Pet card's matching rows too, not only its other groups' rows.
     const { searchRows } = await import("./search");
     const { CHIEF_PET_ROWS } = await import("./cardRows");
     const { rowsByKey } = await import("./schema");
-    const chiefRows =
-      searchRows("e", (key) => rowsByKey.get(key)?.default).find((match) => match.category.id === "chief")?.rows ?? [];
-    const petRows = chiefRows.filter((row) => CHIEF_PET_ROWS.has(row.key)).length;
-    expect(petRows).toBeGreaterThan(0);
-    const box = chief!.querySelector<HTMLElement>("[data-category-sketch]")!;
-    expect(Number(box.style.getPropertyValue("--sketch-rows"))).toBeGreaterThan(chiefRows.length - petRows);
+    const matches = searchRows("e", (key) => rowsByKey.get(key)?.default);
+    const chiefRows = matches.find((match) => match.category.id === "chief")?.rows ?? [];
+    expect(chiefRows.filter((row) => CHIEF_PET_ROWS.has(row.key)).length).toBeGreaterThan(0);
+    const inBox = box!.dataset.categories!.split(" ");
+    const boxRows = matches
+      .filter((match) => inBox.includes(match.category.id))
+      .reduce((sum, match) => sum + match.rows.length, 0);
+    expect(Number(box!.style.getPropertyValue("--sketch-rows"))).toBe(boxRows);
     // Pet rows among the search's first matches draw the category at once, with its card (review:
     // they hold the first or the last match, which End reaches).
     await changeValue(field(), "mascot");
@@ -223,15 +228,112 @@ test("a key that narrows the search draws no category whose matches stay", async
     page = await renderPage({ path: "/settings/general" });
     await changeValue(field(), "fon");
     await settle();
-    const boxes = page.container.querySelectorAll("[data-search-results] [data-category-sketch]").length;
+    const boxes = page.container.querySelectorAll("[data-search-results] [data-category-run]").length;
     expect(boxes).toBeGreaterThan(0);
-    // Each box is charged when its category draws (its style is a new object); a drawn category's
-    // marked texts draw for the new query, by design (Highlight).
+    // Each box is charged when it draws (its style is a new object); a drawn category's marked texts
+    // draw for the new query, by design (Highlight).
     const renders = rowRenders();
-    renders.begin(page.container, "[data-search-results] [data-category-sketch]");
+    renders.begin(page.container, "[data-search-results] [data-category-run]");
     await changeValue(field(), "font");
     expect(renders.end()).toMatchObject({ rerendered: 0 });
   } finally {
     globalThis.IntersectionObserver = saved;
   }
+});
+
+test("a one-letter search draws a section only for the categories of its first rows; the far ones, in a row, are one box until it takes the focus", async () => {
+  // Each far category was its own section, title and box, with its own observer: a one-letter
+  // search matches some 25 categories, and the real app's ablation without them cut the delete back
+  // to one letter from p50 10-12 to 8 ms. An observer that never reports: nothing comes near.
+  const saved = globalThis.IntersectionObserver;
+  globalThis.IntersectionObserver = class {
+    readonly root = null;
+    readonly rootMargin = "";
+    readonly thresholds = [];
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  } as unknown as typeof IntersectionObserver;
+  try {
+    page = await renderPage({ path: "/settings/general" });
+    await changeValue(field(), "e");
+    await settle();
+    const { searchRows } = await import("./search");
+    const { rowsByKey } = await import("./schema");
+    const matches = searchRows("e", (key) => rowsByKey.get(key)?.default);
+    const sections = page.container.querySelectorAll("[data-search-results] .result-section");
+    const runs = [...page.container.querySelectorAll<HTMLElement>("[data-search-results] [data-category-run]")];
+    expect(matches.length).toBeGreaterThan(15);
+    // The categories of the first 12 rows, and the last match's.
+    expect(sections.length).toBeLessThan(6);
+    expect(runs.length).toBeGreaterThan(0);
+    // Every matching category is a section or in a box, in the page's order.
+    const order = [
+      ...page.container.querySelectorAll<HTMLElement>(
+        "[data-search-results] .result-section, [data-search-results] [data-category-run]",
+      ),
+    ].flatMap((element) => element.dataset.section ?? element.dataset.categories!.split(" "));
+    // (The test page is a DEV build: its DEV-only categories match too.)
+    const { shownCategories } = await import("./categories");
+    const pageOrder = shownCategories(true).map((category) => category.id);
+    expect(matches.every((match) => order.includes(match.category.id))).toBe(true);
+    expect(new Set(order).size).toBe(order.length);
+    const places = order.map((id) => pageOrder.indexOf(id));
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    // Focused (Up or Down stepped onto it), a box draws the category at the end the focus came in
+    // at, and the focus goes on to its first row.
+    const box = runs[0]!;
+    const id = box.dataset.categories!.split(" ")[0]!;
+    await act(async () => box.focus());
+    await settle();
+    const section = page.container.querySelector(`[data-search-results] .result-section[data-section="${id}"]`);
+    expect(section).not.toBeNull();
+    expect(document.activeElement?.closest(".result-section")).toBe(section);
+    expect(document.activeElement?.matches("[data-row-key]")).toBe(true);
+    // A click takes no focus (review: the focus went on to one end of the run, far from the pointer).
+    const next = page.container.querySelector<HTMLElement>("[data-search-results] [data-category-run]")!;
+    const View = next.ownerDocument.defaultView!;
+    const press = new View.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    await act(async () => next.dispatchEvent(press));
+    expect(press.defaultPrevented).toBe(true);
+    // A key that adds a letter keeps the drawn category a section; a query that replaces the search
+    // starts again (review: a scroll drew every category for the rest of the search).
+    await changeValue(field(), "et");
+    await settle();
+    const kept = page.container.querySelector(`[data-search-results] .result-section[data-section="${id}"]`);
+    const stillMatches = page.container.querySelector(
+      `[data-search-results] [data-category-run][data-categories~="${id}"]`,
+    );
+    expect(kept !== null || stillMatches === null).toBe(true);
+    await changeValue(field(), "a");
+    await settle();
+    const runs2 = [...page.container.querySelectorAll<HTMLElement>("[data-search-results] [data-category-run]")];
+    const sections2 = [...page.container.querySelectorAll<HTMLElement>("[data-search-results] .result-section")];
+    expect(sections2.length).toBeLessThan(6);
+    expect(runs2.length).toBeGreaterThan(0);
+  } finally {
+    globalThis.IntersectionObserver = saved;
+  }
+});
+
+test("a scroll that lands inside a run of far categories draws the one about there", async () => {
+  const { categoryAt } = await import("./components/SearchResults");
+  const { shownCategories } = await import("./categories");
+  const ids = shownCategories(true)
+    .slice(0, 6)
+    .map((category) => category.id);
+  const shown = new Set(
+    shownCategories(true).flatMap((category) => category.groups.flatMap((group) => group.rows.map((row) => row.key))),
+  );
+  expect(categoryAt(ids, shown, -1)).toBe(0);
+  expect(categoryAt(ids, shown, 0)).toBe(0);
+  expect(categoryAt(ids, shown, 1)).toBe(ids.length - 1);
+  expect(categoryAt(ids, shown, 2)).toBe(ids.length - 1);
+  // Down the run, each category in turn, in order.
+  const sweep = Array.from({ length: 1001 }, (_, step) => categoryAt(ids, shown, step / 1000));
+  expect(sweep).toEqual([...sweep].sort((a, b) => a - b));
+  expect(new Set(sweep).size).toBe(ids.length);
 });

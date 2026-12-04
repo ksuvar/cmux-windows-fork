@@ -209,7 +209,7 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
                 slots: slots.length,
                 drawn: slots.filter(drawn).length,
                 boxes: boxes.length,
-                categoryBoxes: results.querySelectorAll("[data-category-sketch]").length,
+                categoryBoxes: results.querySelectorAll("[data-category-sketch], [data-category-run]").length,
                 lastDrawn: last ? drawn(last) && !last.closest(".group")?.nextElementSibling : false,
                 // How far below the viewport's top the lowest drawn row but the last group's starts, in viewports.
                 lowest:
@@ -221,7 +221,18 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
                   ) / innerHeight,
                 boxRowHeights: [Math.min(...perRow), Math.max(...perRow)],
                 rowHeight: rowHeights[Math.floor(rowHeights.length / 2)] ?? 0,
-                sketchText: [...boxes, ...slots.filter((slot) => !drawn(slot))].map((box) => box.textContent).join(""),
+                // A run of far categories holds only its titles, for assistive tech (FarCategories).
+                sketchText: [...boxes, ...slots.filter((slot) => !drawn(slot))]
+                  .map((box) =>
+                    [...box.childNodes]
+                      .filter((node) => !(node instanceof HTMLHeadingElement))
+                      .map((node) => node.textContent)
+                      .join(""),
+                  )
+                  .join(""),
+                runTitlesHidden: [...results.querySelectorAll<HTMLElement>("[data-category-run] h2")].every(
+                  (title) => title.getBoundingClientRect().width <= 1,
+                ),
               };
             });
           await search(page, "e");
@@ -237,9 +248,10 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
           // sketches, push the lowest of them a little further.
           expect(broad.lowest).toBeLessThan(4);
           expect(broad.sketchText).toBe("");
+          expect(broad.runTitlesHidden).toBe(true);
           expect(broad.boxRowHeights[0]).toBeGreaterThan(broad.rowHeight / 2);
           expect(broad.boxRowHeights[1]).toBeLessThan(broad.rowHeight * 2);
-          // The far categories are one box each (SearchCategory), not a box per group.
+          // The far categories are boxes (SearchCategory, FarCategories), not a box per group.
           expect(broad.categoryBoxes).toBeGreaterThan(0);
           const STOPS =
             "[data-search-results] [data-row-key], [data-search-results] .search-slot[data-sketch], [data-search-results] [data-group-sketch]";
@@ -254,25 +266,31 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
             );
             if (at < 1) return null;
             stops[at - 1]!.focus({ preventScroll: true });
-            (stops[at]!.closest(".group") ?? stops[at]!.closest(".result-section"))!.setAttribute(
-              "data-step-target",
-              "",
-            );
+            // A run of far categories draws its first one as a section (FarCategories).
+            const run = stops[at]!.dataset.categories?.split(" ");
+            if (!run)
+              (stops[at]!.closest(".group") ?? stops[at]!.closest(".result-section"))!.setAttribute(
+                "data-step-target",
+                "",
+              );
             stops[at]!.setAttribute("data-step-box", "");
-            return stops[at - 1]!.getAttribute("data-row-key");
+            return {
+              key: stops[at - 1]!.getAttribute("data-row-key"),
+              target: run ? `[data-search-results] .result-section[data-section="${run[0]}"]` : "[data-step-target]",
+            };
           }, STOPS);
           expect(down).not.toBeNull();
           await page.keyboard.press("ArrowDown");
-          await page.waitForFunction(() => document.activeElement?.closest("[data-step-target]") != null);
-          const stepped = await page.evaluate(() => {
-            const target = document.querySelector("[data-step-target]")!;
+          await page.waitForFunction((target) => document.activeElement?.closest(target) != null, down!.target);
+          const stepped = await page.evaluate((selector) => {
+            const target = document.querySelector(selector)!;
             target.removeAttribute("data-step-target");
             return {
               row: document.activeElement?.getAttribute("data-row-key") ?? null,
               first: target.querySelector("[data-row-key]") === document.activeElement,
               box: document.querySelector("[data-step-box]") !== null,
             };
-          });
+          }, down!.target);
           expect(stepped.row).not.toBeNull();
           expect(stepped.first).toBe(true);
           expect(stepped.box).toBe(false);
@@ -284,30 +302,35 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
             const first = groups.at(-1)!.querySelector<HTMLElement>("[data-row-key]")!;
             const box = stops[stops.indexOf(first) - 1];
             if (!box?.hasAttribute("data-group-sketch")) return null;
-            (box.closest(".group") ?? box.closest(".result-section"))!.setAttribute("data-step-target", "");
+            // A run of far categories draws its last one as a section (FarCategories).
+            const run = box.dataset.categories?.split(" ");
+            if (!run) (box.closest(".group") ?? box.closest(".result-section"))!.setAttribute("data-step-target", "");
             first.focus({ preventScroll: true });
-            return box.hasAttribute("data-category-sketch") ? "category" : "group";
+            return run ? `[data-search-results] .result-section[data-section="${run.at(-1)}"]` : "[data-step-target]";
           }, STOPS);
           expect(up).not.toBeNull();
           await page.keyboard.press("ArrowUp");
-          await page.waitForFunction(() => document.activeElement?.closest("[data-step-target]") != null);
-          const climbed = await page.evaluate(() => {
-            const target = document.querySelector("[data-step-target]")!;
+          await page.waitForFunction((target) => document.activeElement?.closest(target) != null, up!);
+          const climbed = await page.evaluate((selector) => {
+            const target = document.querySelector(selector)!;
             const rows = [...target.querySelectorAll("[data-row-key]")];
             return { last: rows.at(-1) === document.activeElement, rows: rows.length };
-          });
+          }, up!);
           expect(climbed.rows).toBeGreaterThan(0);
           expect(climbed.last).toBe(true);
           // A category's box that takes the focus draws its groups and hands the focus on to its first
           // row, through its first group's box when that group is not drawn yet.
           const entered = await page.evaluate(() => {
-            const box = document.querySelector<HTMLElement>("[data-search-results] [data-category-sketch]");
+            const box = document.querySelector<HTMLElement>(
+              "[data-search-results] [data-category-sketch], [data-search-results] [data-category-run]",
+            );
             if (!box) return null;
-            const section = box.closest(".result-section")!;
+            const section =
+              box.dataset.categories?.split(" ")[0] ?? box.closest(".result-section")!.getAttribute("data-section");
             // From nowhere: a box takes the focus from its top unless the focus came from below.
             (document.activeElement as HTMLElement | null)?.blur();
             box.focus({ preventScroll: true });
-            return { section: section.getAttribute("data-section") };
+            return { section };
           });
           expect(entered).not.toBeNull();
           await page.waitForFunction(
@@ -377,6 +400,28 @@ await requireBrowserLane("settings-search-results.test.ts", async () => {
           });
           expect(categoryParity).not.toBeNull();
           expect(categoryParity!).toBeLessThanOrEqual(2);
+          // A run of far categories (FarCategories) is as tall as their sections as boxes: their
+          // titles, their spacing and their boxes, in the page's look.
+          const runParity = await page.evaluate(() => {
+            const results = document.querySelector("[data-search-results]")!;
+            const style = "--sketch-groups: 2; --sketch-titled: 1; --sketch-rows: 5; --sketch-more-lines: 3";
+            const probe = document.createElement("div");
+            probe.innerHTML =
+              `<section class="result-section"><h2 class="result-section-title">Title</h2><div class="category-sketch" style="${style}"></div></section>`.repeat(
+                2,
+              ) +
+              `<div class="category-run" style="${style.replace(/\d+/g, (count) => String(2 * Number(count)))}; --sketch-categories: 2"></div>`;
+            results.append(probe);
+            const sections = [...probe.querySelectorAll("section")];
+            const drawn =
+              sections[1]!.getBoundingClientRect().bottom +
+              parseFloat(getComputedStyle(sections[1]!).marginBottom) -
+              sections[0]!.getBoundingClientRect().top;
+            const run = probe.querySelector(".category-run")!.getBoundingClientRect().height;
+            probe.remove();
+            return Math.round(Math.abs(drawn - run));
+          });
+          expect(runParity).toBeLessThanOrEqual(2);
         } finally {
           await browser.close();
         }

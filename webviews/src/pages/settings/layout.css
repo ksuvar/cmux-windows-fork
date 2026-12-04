@@ -397,6 +397,21 @@
   --sketch-group-gap: var(--ds-space-5);
   --sketch-title: calc(var(--text-detail) * 1.35 + var(--ds-space-2));
 }
+/* Far search categories in a row (SearchResults' FarCategories): one box as tall as their sections
+   would be as boxes, each a title line, the title's and the section's spacing, and its box. */
+.category-run {
+  height: calc(
+    var(--sketch-categories, 1) * (var(--text-body--line-height) + var(--ds-space-2) + var(--grid-row)) +
+      var(--sketch-groups, 1) * (2px + var(--sketch-group-gap)) +
+      var(--sketch-titled, 0) * var(--sketch-title) +
+      var(--sketch-rows, 1) *
+      max(
+        var(--look-row-min-h, var(--row-min)),
+        calc(2 * var(--row-pad-y) + 1.3em + var(--text-detail) * 1.35)
+      ) +
+      var(--sketch-more-lines, 0) * var(--text-detail) * 1.35
+  );
+}
 .category-sketch {
   height: calc(
     var(--sketch-groups, 1) * (2px + var(--sketch-group-gap)) +

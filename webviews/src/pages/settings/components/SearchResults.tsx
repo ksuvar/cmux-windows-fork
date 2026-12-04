@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, lazy, Suspense } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense, type ReactNode } from "react";
 import { categoryById, shownCategories, sidebarSections, type Category, type CategoryGroup } from "../categories";
 import { shallowEqual, useSettingsSelector, useStore, useSettingsRouter } from "../context";
 import type { SettingsState } from "../store";
@@ -10,7 +10,8 @@ import { rowsByKey } from "../schema";
 import { t, text } from "../strings";
 import { CHIEF_PET_ROWS } from "../cardRows";
 import { AskCmuxRow } from "./AskCmuxRow";
-import { GroupList, SearchCategory } from "./GroupList";
+import { categoryRunStyle, enteredFrom, GroupList, SearchCategory } from "./GroupList";
+import { useFocusHandOff, useNearViewport } from "../nearViewport";
 import { SearchMarks } from "./Highlight";
 import { Button } from "../../../ui/Button";
 
@@ -75,8 +76,9 @@ function withoutPetRows(groups: readonly CategoryGroup[]): CategoryGroup[] {
  * page then the category ("AI › Agents"; a page's own category is just its name), so a result says
  * where it lives among the six pages (findings G6, the search-first layout's results). Only
  * matching categories, groups and rows draw, at once, as a keystroke's results should (no motion on
- * what the keyboard changes many times a minute); a category or group far from the viewport is one
- * box until a scroll brings it near (GroupList's SearchCategory and SearchGroup). Page-only places match beside the rows (search.ts `PagePlace`): Settings >
+ * what the keyboard changes many times a minute); far categories in a row are one box
+ * (FarCategories), and a far category or group drawn is one box (GroupList's SearchCategory and
+ * SearchGroup), until a scroll brings it near. Page-only places match beside the rows (search.ts `PagePlace`): Settings >
  * Devices' join consent switches show, live, under Devices.
  */
 // A memo component: the page draws again on any change to its state (the host's lists among them),
@@ -133,10 +135,78 @@ const Results = memo(function Results({ query, rows, revision, devBuild, join }:
     if (last) first.add(last);
     return first;
   }, [matches]);
+  // The categories drawn as sections in this search: those that held a first row, and those a far run
+  // drew (FarCategories). Each stays a section for the rest of the search, so a key never takes a
+  // drawn category back into a box (its rows would go blank for frames).
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
+  const firstCategories = useMemo(
+    () => matches.filter((match) => match.rows.some((row) => eager.has(row.key))).map((match) => match.category.id),
+    [matches, eager],
+  );
+  // A query that replaces the last one (neither adds to it nor takes from its end) starts again.
+  const [revealedFor, setRevealedFor] = useState(query);
+  if (revealedFor !== query) {
+    setRevealedFor(query);
+    if (!narrows(query, revealedFor) && !narrows(revealedFor, query)) setRevealed(new Set(firstCategories));
+  }
+  if (firstCategories.some((id) => !revealed.has(id))) setRevealed(new Set([...revealed, ...firstCategories]));
+  // A run that took the focus hands it on to the category it drew, from the end the focus came in at.
+  const resultsRef = useRef<HTMLDivElement | null>(null);
+  const handOff = useFocusHandOff(resultsRef);
+  const reveal = useCallback(
+    (ids: readonly string[], enter: "first" | "last" | null) => {
+      setRevealed((before) => (ids.every((id) => before.has(id)) ? before : new Set([...before, ...ids])));
+      if (enter)
+        // A category's box hands the focus on from the same end (GroupList `enteredFrom`); a drawn
+        // one gives it to its first or last row.
+        handOff(`.result-section[data-section="${enter === "last" ? ids.at(-1) : ids[0]}"]`, enter);
+    },
+    [handOff],
+  );
+  // A category with no match draws nothing. One holding a first row (or the last match, or a join
+  // place) draws at once; one a run drew is a section. The others, in a row, are one box
+  // (FarCategories) until it comes near: a one-letter search matches some 25 categories, and a
+  // section, its title and its box each cost the key though no window shows them.
+  const sections: ReactNode[] = [];
+  let run: { category: Category; keys: string[] }[] = [];
+  // One step past the last category ends the last run.
+  for (let index = 0; index <= categories.length; index += 1) {
+    const category = categories[index];
+    const joinShown = category !== undefined && join !== null && places.some((place) => place.category === category.id);
+    const keys = category ? (byCategory.get(category.id) ?? []).map((row) => row.key) : [];
+    if (category && !joinShown && keys.length === 0) continue;
+    const first = keys.filter((key) => eager.has(key));
+    if (category && !joinShown && first.length === 0 && !revealed.has(category.id)) {
+      run.push({ category, keys });
+      continue;
+    }
+    if (run.length > 0) {
+      sections.push(
+        <FarCategories
+          key={`far:${run[0]!.category.id}`}
+          ids={run.map((far) => far.category.id).join("\n")}
+          matched={run.flatMap((far) => far.keys).join("\n")}
+          onReveal={reveal}
+        />,
+      );
+      run = [];
+    }
+    if (category)
+      sections.push(
+        <ResultCategory
+          key={category.id}
+          category={category}
+          matched={keys.join("\n")}
+          first={first.join("\n")}
+          join={joinShown ? join : null}
+          places={joinShown ? placeKeys : null}
+        />,
+      );
+  }
   return (
     // The query reaches the marked texts alone (Highlight): no row, slot or group draws again for its marks.
     <SearchMarks value={query}>
-      <div className="search-results" data-search-results="" data-matches={shown.size}>
+      <div className="search-results" ref={resultsRef} data-search-results="" data-matches={shown.size}>
         <div className="empty" data-open={empty ? "" : undefined} hidden={!empty}>
           <p>{t("settingsPage.noResults")}</p>
           {empty && query.trim() ? <AskCmuxRow words={query} onAsk={() => void store.askCmux(query)} /> : null}
@@ -179,26 +249,7 @@ const Results = memo(function Results({ query, rows, revision, devBuild, join }:
             )}
           </div>
         )}
-        {categories.map((category) => {
-          const joinShown = join !== null && places.some((place) => place.category === category.id);
-          const matched = byCategory.get(category.id) ?? [];
-          // A category with no match draws nothing: hidden sections cost a one-letter search their
-          // groups and slots, and a keystroke that brings one back draws only its boxes (GroupList).
-          if (!joinShown && matched.length === 0) return null;
-          return (
-            <ResultCategory
-              key={category.id}
-              category={category}
-              matched={matched.map((row) => row.key).join("\n")}
-              first={matched
-                .filter((row) => eager.has(row.key))
-                .map((row) => row.key)
-                .join("\n")}
-              join={joinShown ? join : null}
-              places={joinShown ? placeKeys : null}
-            />
-          );
-        })}
+        {sections}
       </div>
     </SearchMarks>
   );
@@ -225,11 +276,7 @@ let lastFilter: PriorFilter | null = null;
 function filterNarrowing(query: string, rows: SearchInputs["rows"], revision: number, devBuild: boolean) {
   const last = lastFilter;
   const within =
-    last &&
-    last.rows === rows &&
-    last.revision === revision &&
-    last.devBuild === devBuild &&
-    narrows(query, last.query)
+    last && last.rows === rows && last.revision === revision && last.devBuild === devBuild && narrows(query, last.query)
       ? last.matches
       : undefined;
   const matches = filterRows({
@@ -322,3 +369,101 @@ const ResultCategory = memo(function ResultCategory({
     </SearchCategory>
   );
 });
+
+/**
+ * Far categories in a row, one box as tall as their sections would be as boxes (layout.css
+ * `.category-run`), with no title, section or observer of their own. Near the viewport, it draws
+ * the category at its end nearer the viewport's top as a section (SearchCategory, which draws its
+ * groups once near), and stays a box for the rest: a scroll draws one more category a frame, as far
+ * as the viewport reaches. Up and Down step onto it (keyboard.ts): it draws the category at the end
+ * the focus came in at and hands the focus on to it.
+ */
+const FarCategories = memo(function FarCategories({
+  ids,
+  matched,
+  onReveal,
+}: {
+  /** The categories' ids, one per line, in the page's order. */
+  ids: string;
+  /** Their matching rows' keys, one per line. */
+  matched: string;
+  /** Draws these categories as sections; with `enter`, the focus goes on to the one at that end. */
+  onReveal(ids: readonly string[], enter: "first" | "last" | null): void;
+}) {
+  const list = useMemo(() => ids.split("\n"), [ids]);
+  const style = useMemo(
+    () =>
+      categoryRunStyle(
+        list.map((id) => categoryById(id).groups),
+        keySet(matched),
+      ),
+    [list, matched],
+  );
+  const near = useCallback(
+    (record?: IntersectionObserverEntry) => {
+      // The category nearest the viewport's middle draws: the first when the run is below (a key, a
+      // scroll down), the last when it is above (End, then a scroll up), and the one about there
+      // when a scroll lands inside it; the rest split around it and draw outward the same way. A
+      // document without an observer draws them all.
+      if (!record) return onReveal(list, null);
+      const box = record.boundingClientRect;
+      const root = record.rootBounds;
+      const at = root && box.height > 0 ? (root.top + root.height / 2 - box.top) / box.height : 0;
+      onReveal([list[categoryAt(list, keySet(matched), at)]!], null);
+    },
+    [list, matched, onReveal],
+  );
+  const watched = useNearViewport<HTMLDivElement>(true, near);
+  return (
+    <div
+      ref={watched}
+      className="category-run"
+      data-categories={list.join(" ")}
+      data-group-sketch=""
+      data-category-run=""
+      tabIndex={-1}
+      style={style}
+      // A click takes no focus: the focus would go on to one end of the run, far from the pointer.
+      onMouseDown={(event) => event.preventDefault()}
+      onFocus={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const enter = enteredFrom(event);
+        onReveal([enter === "last" ? list.at(-1)! : list[0]!], enter);
+      }}
+    >
+      {/* Their titles, for assistive tech's headings; the box draws none. */}
+      {list.map((id) => {
+        const category = categoryById(id);
+        const crumb = crumbOf(category);
+        return (
+          <h2 key={id} className="visually-hidden">
+            {crumb ? `${crumb} › ${text(category.title)}` : text(category.title)}
+          </h2>
+        );
+      })}
+    </div>
+  );
+});
+
+/**
+ * The index of the category at `at` (0 its top, 1 its bottom, clamped) down a run, each about as
+ * tall as its matching rows and groups: near enough to draw the one a scroll landed on, or one
+ * beside it, which splits the run there.
+ */
+export function categoryAt(ids: readonly string[], shown: ReadonlySet<string>, at: number): number {
+  const weights = ids.map((id) => {
+    let weight = 1;
+    for (const group of categoryById(id).groups) {
+      const rows = group.rows.filter((row) => shown.has(row.key)).length;
+      if (rows > 0) weight += 1 + rows;
+    }
+    return weight;
+  });
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let below = Math.min(Math.max(at, 0), 1) * total;
+  for (let index = 0; index < weights.length; index += 1) {
+    below -= weights[index]!;
+    if (below < 0) return index;
+  }
+  return weights.length - 1;
+}

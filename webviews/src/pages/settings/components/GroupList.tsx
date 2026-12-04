@@ -200,7 +200,7 @@ const rowsOf = (group: CategoryGroup | ArrangedGroup, keys: string) => {
 
 /** Which end of a box the focus came in at: the end a hand-off named (`data-enter`, a category that
  * drew its groups as boxes, useFocusAfterDraw), else from the element the focus left. */
-const enteredFrom = (event: FocusEvent<HTMLElement>): "first" | "last" => {
+export const enteredFrom = (event: FocusEvent<HTMLElement>): "first" | "last" => {
   const named = event.currentTarget.dataset.enter;
   if (named === "first" || named === "last") return named;
   const from = event.relatedTarget;
@@ -212,29 +212,45 @@ const enteredFrom = (event: FocusEvent<HTMLElement>): "first" | "last" => {
 
 /** A sketched category's height (layout.css `.category-sketch`): its matching groups, those with
  * a title, and their rows as a group's box counts them. */
-const categorySketchStyle = (groups: (CategoryGroup | ArrangedGroup)[], shown: ReadonlySet<string>) => {
-  let count = 0;
-  let titled = 0;
-  let rows = 0;
-  let more = 0;
+const categorySketchStyle = (groups: (CategoryGroup | ArrangedGroup)[], shown: ReadonlySet<string>) =>
+  sketchStyle(sketchCounts(groups, shown));
+
+type SketchCounts = { count: number; titled: number; rows: number; more: number };
+
+const sketchCounts = (
+  groups: (CategoryGroup | ArrangedGroup)[],
+  shown: ReadonlySet<string>,
+  sum: SketchCounts = { count: 0, titled: 0, rows: 0, more: 0 },
+): SketchCounts => {
   for (const group of groups) {
     let matched = 0;
     for (const row of group.rows)
       if (shown.has(row.key)) {
         matched += 1;
-        more += Number(sketchLines(row)) - 1;
+        sum.more += Number(sketchLines(row)) - 1;
       }
     if (matched === 0) continue;
-    count += 1;
-    rows += matched;
-    if (!(group as ArrangedGroup).untitled) titled += 1;
+    sum.count += 1;
+    sum.rows += matched;
+    if (!(group as ArrangedGroup).untitled) sum.titled += 1;
   }
-  return {
+  return sum;
+};
+
+const sketchStyle = ({ count, titled, rows, more }: SketchCounts) =>
+  ({
     "--sketch-groups": String(count),
     "--sketch-titled": String(titled),
     "--sketch-rows": String(rows),
     "--sketch-more-lines": String(more),
-  } as CSSProperties;
+  }) as CSSProperties;
+
+/** A run of far categories' box (layout.css `.category-run`): each one's title line and spacing,
+ * and its groups as its own box (`.category-sketch`) counts them. */
+export const categoryRunStyle = (groupsOf: (CategoryGroup | ArrangedGroup)[][], shown: ReadonlySet<string>) => {
+  const sum: SketchCounts = { count: 0, titled: 0, rows: 0, more: 0 };
+  for (const groups of groupsOf) sketchCounts(groups, shown, sum);
+  return { ...sketchStyle(sum), "--sketch-categories": String(groupsOf.length) } as CSSProperties;
 };
 
 /**
