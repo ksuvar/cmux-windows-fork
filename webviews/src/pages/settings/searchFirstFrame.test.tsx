@@ -62,6 +62,21 @@ const field = () => page!.container.querySelector<HTMLInputElement>("[data-setti
 const results = () => page!.container.querySelector<HTMLElement>("[data-search-results]")!;
 const onScreen = (element: Element) => element.getBoundingClientRect().top < SHOWN_LINES * LINE;
 
+const onScreenSketches = () =>
+  [...results().querySelectorAll(".search-slot[data-sketch], [data-group-sketch]")]
+    .filter(onScreen)
+    .map((sketch) => sketch.outerHTML.slice(0, 80));
+
+test("each key, narrower or wider, draws the boxes it brings on screen", async () => {
+  // A narrower query takes out the categories above a box, which moves up into view: it checked
+  // itself only as it mounted (review: it showed empty for a frame).
+  page = await renderPage({ path: "/settings/general" });
+  for (const query of ["e", "en", "ent", "en", "e", "s", "sh"]) {
+    await changeValue(field(), query);
+    expect({ query, sketches: onScreenSketches() }).toEqual({ query, sketches: [] });
+  }
+});
+
 test("a key draws the rows on screen and no other row but the last", async () => {
   page = await renderPage({ path: "/settings/general" });
   await changeValue(field(), "e");
@@ -69,8 +84,7 @@ test("a key draws the rows on screen and no other row but the last", async () =>
   const slots = [...results().querySelectorAll(".search-slot")];
   const drawn = slots.filter((slot) => slot.querySelector("[data-row-key]"));
   // On screen: every part is drawn, none is a sketch, and the first rows are there.
-  const sketched = [...results().querySelectorAll(".search-slot[data-sketch], [data-group-sketch]")];
-  expect(sketched.filter(onScreen).map((sketch) => sketch.outerHTML.slice(0, 80))).toEqual([]);
+  expect(onScreenSketches()).toEqual([]);
   expect(drawn.filter(onScreen).length).toBeGreaterThan(0);
   // Off screen: only the search's last row (End reaches it) drew.
   const lastKey = drawn.at(-1)?.querySelector("[data-row-key]")?.getAttribute("data-row-key");
