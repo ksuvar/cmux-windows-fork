@@ -207,10 +207,13 @@ public protocol TitlebarAccessoryHosting: AnyObject {
     /// out after the accessory that must stay still under the pointer (Home's Chats button) keeps
     /// clear of this instead of the moving frame. Nil: as ``titlebarAccessoryFrame``.
     var titlebarAccessoryReserve: CGRect? { get }
+    /// The window's own Back and Forward show in its top row now (the toolbar band with the sidebar shown).
+    var titlebarShowsHistory: Bool { get }
 }
 
 public extension TitlebarAccessoryHosting {
     var titlebarAccessoryReserve: CGRect? { titlebarAccessoryFrame }
+    var titlebarShowsHistory: Bool { false }
 }
 
 /// A window that knows where its traffic lights rest while AppKit has them

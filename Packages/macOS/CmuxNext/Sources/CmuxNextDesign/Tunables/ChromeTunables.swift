@@ -76,7 +76,7 @@ public nonisolated enum ChromeTunables {
 
     static var fixed: [TunableDescriptor] {
         [space1, space2, space3, space4, space5, space6, trafficLightInset, sidebarMinWidth, sidebarMaxWidth, tabBackgroundInset].map(\.descriptor)
-            + [tabContentLeadingInset.descriptor, compactTabs.descriptor, compactTabContentLeadingInset.descriptor, nativeRowTools.descriptor, interfaceSize.descriptor]
+            + [OmnibarPlacement.tunable.descriptor, tabContentLeadingInset.descriptor, compactTabs.descriptor, compactTabContentLeadingInset.descriptor, nativeRowTools.descriptor, interfaceSize.descriptor]
             + [panePadding.descriptor, opaqueOverlayLift.descriptor, glassOverlayTintStrength.descriptor, cardOpacity.descriptor, scrollFadeMaxFraction.descriptor]
     }
 }
