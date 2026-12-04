@@ -18,6 +18,10 @@ struct NewTabSuccession {
     /// How long an unanswered open holds back the pane's new tabs, and how long its tab is kept in its slot for the daemon's
     /// order to agree (a move's round trip).
     static let answerLimit: Duration = .milliseconds(500), orderLimit: Duration = .seconds(2)
+    /// How long an open whose tab `NewTabSlot` still moves into its slot is kept at most (the move's list wait, then its
+    /// round trip). #74258: on a loaded Mac the 2 s order limit passed before that move landed, so the strip showed the
+    /// daemon's order for a moment: the new tab jumped from its slot to the end, then back when the move landed.
+    static let placeLimit: Duration = NewTabSlot.listLimit + .seconds(5)
 
     /// By pane model (pane ids repeat across machines), oldest open first.
     private static var active: [ObjectIdentifier: [NewTabSuccession]] = [:]
@@ -31,6 +35,9 @@ struct NewTabSuccession {
     /// The new tab (its stand-in, then the daemon's tab) and its surface, once known.
     var claimed: StripTabID?, surface: SurfaceID?
     var deadline: ContinuousClock.Instant
+    /// When the open started: an unanswered open holds back the pane's other new tabs for ``answerLimit`` from here
+    /// only, however long ``placing(_:in:)`` keeps it.
+    let began = ContinuousClock.now
     /// Ends the succession at its deadline: the strip then shows the pane as reported.
     let expiry = DemandTimer(owner: "NewTabSuccession.deadline")
     weak var services: AppServices?
@@ -71,8 +78,30 @@ struct NewTabSuccession {
     private mutating func found(_ surface: SurfaceID, claiming: Bool = false) {
         if claiming, surface != self.surface, !(claimed.map { ProvisionalTab.isProvisional($0.rawValue) } ?? true) { claimed = nil } // its word beats a guess; a stand-in resolves
         self.surface = surface
-        deadline = ContinuousClock.now.advanced(by: Self.orderLimit)
-        expire(after: Self.orderLimit)
+        keep(for: Self.orderLimit)
+    }
+
+    /// Keeps the open at least `limit` from now: a later deadline (a move under way) stays.
+    private mutating func keep(for limit: Duration) {
+        let now = ContinuousClock.now
+        deadline = max(deadline, now.advanced(by: limit))
+        expire(after: deadline - now)
+    }
+
+    /// `NewTabSlot` moves `open`'s tab into its slot (from the key on: the store's answer, the list wait, the move): the
+    /// strip keeps it there until ``placed(_:in:)``, at most ``placeLimit``, never by the shorter answer and order limits.
+    static func placing(_ open: DemandTimer?, in pane: PaneModel) {
+        guard let open, let index = active[ObjectIdentifier(pane)]?.firstIndex(where: { $0.expiry === open }) else { return }
+        active[ObjectIdentifier(pane)]?[index].keep(for: placeLimit)
+    }
+
+    /// `NewTabSlot`'s move of `open`'s tab ended (landed, refused, or nothing to move): the open ends as the daemon's
+    /// order agrees, else at the order limit from now, as before.
+    static func placed(_ open: DemandTimer?, in pane: PaneModel) {
+        guard let open, let index = active[ObjectIdentifier(pane)]?.firstIndex(where: { $0.expiry === open }) else { return }
+        let now = ContinuousClock.now
+        active[ObjectIdentifier(pane)]?[index].deadline = now.advanced(by: orderLimit)
+        active[ObjectIdentifier(pane)]?[index].expire(after: orderLimit)
     }
 
     /// Where `open`'s new tab goes among `others` (the pane's tabs but it) once its anchor closed: after `order`'s re-anchor; nil once the open ended.
@@ -122,6 +151,7 @@ struct NewTabSuccession {
             guard let tab = mine ?? guessed, let item = items.first(where: { $0.id.rawValue == tab.id }) else {
                 // Not answered yet: a new daemon tab of this pane waits for the answer naming this one (a reopened tab being selected never
                 // does). One the strip already shows stays (hidden, the selection would move to a neighbor: census #7), as does another open's, and the tab the selected stand-in became (the store names its creation).
+                guard now < open.began.advanced(by: answerLimit) else { kept.append(open); continue } // a long-kept open (``placing(_:in:)``) holds no other tab back
                 let fresh = Set(tabs.map(\.id).filter { !ProvisionalTab.isProvisional($0) }).subtracting(shown.map(\.rawValue)).subtracting(pane.pendingSelect.tab.map { [$0] } ?? []).subtracting(claimed.map(\.rawValue)).subtracting(own.map { [$0] } ?? []) // never a stand-in (2026-11-16): it is a creation of this window with an open of its own
                 items.removeAll { fresh.contains($0.id.rawValue) }
                 kept.append(open)
