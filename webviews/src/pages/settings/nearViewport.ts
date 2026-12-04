@@ -116,22 +116,28 @@ export function shownRows(keys: readonly string[], shown: ShownPart | undefined)
 }
 
 /**
- * The ref of a part that waits to draw: while `waiting`, `near` runs once the part shows on screen
- * (drawOnScreen) or comes near the viewport (at once without IntersectionObserver). It registers as
- * it mounts, before its parents' layout effects, so the check after the commit that mounted it
- * finds it.
+ * The ref of a part that waits to draw: while `waiting`, `near` (the latest one passed) runs once the
+ * part shows on screen (drawOnScreen) or comes near the viewport (at once without
+ * IntersectionObserver). It registers as it mounts, before its parents' layout effects, so the check
+ * after the commit that mounted it finds it, and once: a new `near` does not register it again.
  */
 export function useNearViewport<T extends Element>(waiting: boolean, near: Near): RefObject<T | null> {
   const node = useRef<T | null>(null);
+  // The part's latest callback: a key that changes what the part would draw (its matches) hands the
+  // observer nothing new; the part stays registered until it stops waiting.
+  const latest = useRef(near);
+  useLayoutEffect(() => {
+    latest.current = near;
+  });
   useLayoutEffect(() => {
     const element = node.current;
     if (!waiting || !element) return;
     if (typeof IntersectionObserver === "undefined") {
-      near();
+      latest.current();
       return;
     }
-    return watch(element, near);
-  }, [waiting, near]);
+    return watch(element, (shown) => latest.current(shown));
+  }, [waiting]);
   return node;
 }
 

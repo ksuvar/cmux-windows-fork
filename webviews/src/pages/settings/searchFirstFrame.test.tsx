@@ -36,6 +36,8 @@ function layOut(doc: Document): Map<Element, [number, number]> {
   if (results) walk(results);
   return places;
 }
+/** Every element the observer was asked to watch, in order. */
+const observed: Element[] = [];
 let savedObserver: typeof IntersectionObserver | undefined;
 let savedRect: typeof Element.prototype.getBoundingClientRect;
 beforeAll(() => {
@@ -44,7 +46,9 @@ beforeAll(() => {
     readonly root = null;
     readonly rootMargin = "";
     readonly thresholds = [];
-    observe() {}
+    observe(target: Element) {
+      observed.push(target);
+    }
     unobserve() {}
     disconnect() {}
     takeRecords() {
@@ -121,4 +125,21 @@ test("Down from the field selects the first result on the key that drew it", asy
   field().focus();
   await fire(field(), "keydown", { key: "ArrowDown" });
   expect(page.container.ownerDocument.activeElement).toBe(first);
+});
+
+test("a key that leaves a part waiting does not hand it to the observer again", async () => {
+  // Each waiting category and group gave the observer its box again on every key that changed its
+  // matches (its draw callback changed): some 40 boxes per narrowing key, each a new intersection
+  // check (VM bench, 2026-12-04: the off-screen categories were a third of a later key's work).
+  page = await renderPage({ path: "/settings/general" });
+  await changeValue(field(), "s");
+  const waiting = [...page.container.querySelectorAll("[data-search-results] .result-section")].filter((section) =>
+    section.querySelector("[data-category-sketch]"),
+  );
+  expect(waiting.length).toBeGreaterThan(3);
+  observed.length = 0;
+  await changeValue(field(), "se");
+  const still = waiting.filter((section) => section.isConnected && section.querySelector("[data-category-sketch]"));
+  expect(still.length).toBeGreaterThan(0);
+  expect(still.filter((section) => observed.includes(section)).length).toBe(0);
 });
