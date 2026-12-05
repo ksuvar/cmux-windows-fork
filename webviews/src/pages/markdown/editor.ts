@@ -36,7 +36,7 @@ import {
   type LinkBubbleSlot,
   type LinkHost,
 } from "./linkEditing";
-import { frontmatterHeader, frontmatterRows } from "./frontmatter";
+import { FRONTMATTER_TABLE_STYLES, frontmatterRows, frontmatterTable } from "./frontmatter";
 import { findHeading, headingTargets, type HeadingTarget } from "./links";
 import { githubReferences } from "../../githubReferences";
 import { LinkOverlays } from "./overlays";
@@ -1590,9 +1590,20 @@ class RawBlockView {
     if (text === this.html) return;
     this.html = text;
     const rows = frontmatterRows(text);
-    const header = rows && frontmatterHeader(rows);
-    this.preview.replaceChildren(...(header ? [header] : []));
-    this.dom.classList.toggle("md-raw-has-preview", !!header);
+    // EXPLORATION ONLY: every table look stacked with its name, for side-by-side shots in the real app.
+    const views = rows
+      ? FRONTMATTER_TABLE_STYLES.flatMap((style, index) => {
+          const view = frontmatterTable(rows, style);
+          if (!view) return [];
+          const caption = document.createElement("div");
+          caption.className = "md-frontmatter-variant-caption";
+          caption.dataset.layout = style;
+          caption.textContent = `${index + 1} · ${style}`;
+          return [caption, view];
+        })
+      : [];
+    this.preview.replaceChildren(...views);
+    this.dom.classList.toggle("md-raw-has-preview", views.length > 0);
   }
 
   update(node: ProseNode): boolean {

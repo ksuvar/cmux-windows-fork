@@ -209,3 +209,54 @@ export function frontmatterHeader(rows: readonly FrontmatterRow[]): HTMLElement 
   if (parts.rows.length) root.append(list(parts.rows));
   return root;
 }
+
+// EXPLORATION ONLY: compact table layouts for front matter, one markup, a class per look.
+export const FRONTMATTER_TABLE_STYLES = ["notion", "linear", "vercel", "vercel-bar", "zebra", "rules"] as const;
+export type FrontmatterTableStyle = (typeof FRONTMATTER_TABLE_STYLES)[number];
+
+type ValueKind = "text" | "number" | "bool" | "date" | "url" | "list";
+
+function valueKind(value: string | string[]): ValueKind {
+  if (Array.isArray(value)) return "list";
+  const word = value.toLowerCase();
+  if (TRUE_WORDS.has(word) || FALSE_WORDS.has(word)) return "bool";
+  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return "date";
+  if (/^-?\d+(\.\d+)*$/.test(value)) return "number";
+  if (/^https?:\/\/\S+$/.test(value)) return "url";
+  return "text";
+}
+
+const KIND_ICON: Record<ValueKind, string> = { text: "Aa", number: "#", bool: "☑", date: "◷", url: "↗", list: "≡" };
+
+/** Every non-empty key as one table row, in file order: the key, then its value by kind. */
+export function frontmatterTable(rows: readonly FrontmatterRow[], style: FrontmatterTableStyle): HTMLElement | null {
+  const shown = rows.filter((row) => (Array.isArray(row.value) ? row.value.length : row.value));
+  if (!shown.length) return null;
+  const root = el("div", `md-fm md-fm--${style}`);
+  const bar = el("div", "md-fm-bar");
+  bar.append(el("span", "md-fm-bar-title", "Front matter"), el("span", "md-fm-bar-count", `${shown.length} ${shown.length === 1 ? "property" : "properties"}`));
+  root.append(bar);
+  const grid = el("dl", "md-fm-grid");
+  const title = TITLE_KEYS.map((key) => shown.find((row) => row.key.toLowerCase() === key && !Array.isArray(row.value))).find(Boolean);
+  for (const row of shown) {
+    const kind = valueKind(row.value);
+    const item = el("div", "md-fm-row");
+    item.dataset.kind = kind;
+    if (row === title) item.dataset.title = "";
+    const key = el("dt", "md-fm-key");
+    key.title = row.key;
+    key.append(el("span", "md-fm-icon", KIND_ICON[kind]), el("span", "md-fm-label", row.key));
+    const value = el("dd", "md-fm-value");
+    if (Array.isArray(row.value)) for (const part of row.value) value.append(el("span", "md-fm-item", part));
+    else if (kind === "bool") {
+      const on = TRUE_WORDS.has(row.value.toLowerCase());
+      const check = el("span", "md-fm-check");
+      if (on) check.dataset.on = "";
+      value.append(check, el("span", "md-fm-bool-word", on ? "true" : "false"));
+    } else value.textContent = row.value;
+    item.append(key, value);
+    grid.append(item);
+  }
+  root.append(grid);
+  return root;
+}
