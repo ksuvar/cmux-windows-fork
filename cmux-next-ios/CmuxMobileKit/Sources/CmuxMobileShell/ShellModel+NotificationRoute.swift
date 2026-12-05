@@ -139,24 +139,39 @@ extension ShellModel {
             }
         case .workspace(let id, let tabID):
             guard let workspace = store.workspace(id: id) else { return }
-            if let tabID { store.requestOpen(tabID: tabID, in: workspace.id) }
             store.markSeen(workspace.id)
             tab = .workspaces
-            if !workspacesPath.isEmpty {
-                // A workspace page is up (this one, maybe on another tab, or another
-                // workspace's): build the stack again with this page. Replacing the
-                // shown page in place leaves the old one on screen while the app is
-                // in front (a link tapped in a chat).
-                workspacesPath = []
-                Task { @MainActor [weak self] in self?.workspacesPath = [workspace] }
-            } else {
-                workspacesPath = [workspace]
-            }
+            showWorkspacePage(workspace, tabID: tabID)
         case .workspaces:
             tab = .workspaces
             workspacesPath = []
         case .wait, .feed:
             tab = routeFallbackTab
+        }
+    }
+
+    /// Shows `workspace`'s page on Workspaces, at `tabID` when one is named (a link, a tapped
+    /// notification, a Feed item), as `WorkspacePageStep` decides from the pages in the stack.
+    /// Its page already up selects the tab in place: a second page of it would share its
+    /// terminals' hosts and size claims, and the first one's teardown would end them.
+    func showWorkspacePage(_ workspace: Workspace, tabID: String?) {
+        // Each page by the id the store resolves it to: a new workspace's page keeps its
+        // placeholder's id once the Mac made it.
+        let stack = workspacesPath.map { store.workspace(id: $0.id)?.id ?? $0.id }
+        switch WorkspacePageStep.decide(stack: stack, opening: workspace.id) {
+        case .inPlace(let keep):
+            if workspacesPath.count > keep { workspacesPath.removeSubrange(keep...) }
+            if let tabID { store.showInPlace(tabID: tabID, in: workspace.id) }
+        case .push:
+            if let tabID { store.requestOpen(tabID: tabID, in: workspace.id) }
+            workspacesPath = [workspace]
+        case .replace:
+            if let tabID { store.requestOpen(tabID: tabID, in: workspace.id) }
+            // Another workspace's page is up: build the stack again with this page. Replacing
+            // the shown page in place leaves the old one on screen while the app is in front
+            // (a link tapped in a chat).
+            workspacesPath = []
+            Task { @MainActor [weak self] in self?.workspacesPath = [workspace] }
         }
     }
 

@@ -452,16 +452,10 @@ final class ShellModel {
             toast = CmuxMobileToast(symbol: "exclamationmark.circle", text: "That workspace is no longer open")
             return
         }
-        store.requestOpen(tabID: item.tabID, in: workspace.id)
         store.markSeen(workspace.id)
         tab = .workspaces
-        if workspacesPath.last?.id == workspace.id {
-            // Its page is already up, on the tab it had: build it again on this tab.
-            workspacesPath = []
-            Task { @MainActor [weak self] in self?.workspacesPath = [workspace] }
-        } else {
-            workspacesPath = [workspace]
-        }
+        // Its page already up selects the tab in place (ShellModel+NotificationRoute.swift).
+        showWorkspacePage(workspace, tabID: item.tabID)
         if let live, store.teams.flatMap(\.macs).contains(where: { $0.id == workspace.macID && $0.isOnline }) {
             live.select(macID: workspace.macID)
         }
