@@ -624,15 +624,18 @@ test("repository search survives an outside click, Back returns, and Escape clos
   }
 });
 
-test("Cloud lists this Mac's folders with the repositories and a typed Mac path; a Git URL row clones on the machine (cmux#53226, cmux#65405)", async () => {
+test("Cloud lists this Mac's folders with the repositories, a typed Mac path and Folder on this Mac; a Git URL row clones on the machine (cmux#53226, cmux#65405)", async () => {
   const gh = host({ "github.status": ready, "github.repos.list": installed });
   rememberAddedRepo({ fullName: "acme/api", private: true }, 2);
   rememberAddedRepo({ fullName: "acme/web", private: false }, 1);
   let empty = 0;
-  const { root } = await renderTray(
+  const browsed: unknown[] = [];
+  const { root, picked } = await renderTray(
     {
-      onBrowseProject: () => {
-        throw new Error("Cloud must never browse local folders");
+      // Cloud picked from this Mac copies a folder of this Mac: any one may be picked, not only the listed ones.
+      onBrowseProject: (request: unknown) => {
+        browsed.push(request);
+        return "/Users/me/elsewhere/hq";
       },
       onCloneRepository: async () => {
         throw new Error("Cloud must never clone locally");
@@ -658,12 +661,20 @@ test("Cloud lists this Mac's folders with the repositories and a typed Mac path;
     expect(labels(".acpmux-add-project-palette [data-source]")).toEqual([
       "GitHub repository",
       "Folder on a Cloud machine",
+      "Folder on this Mac",
       "Git URL",
       "Empty project",
     ]);
     expect(source("folders")?.querySelector(".acpmux-source-status")?.textContent).toBe("None yet");
     expect(source("url")).not.toBeNull();
-    expect(source("browse")).toBeNull();
+    // Folder on this Mac: the folder chooser's pick is the chat's folder, which the Cloud start copies.
+    await press(source("browse")!);
+    await settle();
+    expect(browsed).toEqual([{ deferPick: true }]);
+    expect(picked.at(-1)).toEqual(["/Users/me/elsewhere/hq", undefined]);
+    expect(face()).toContain("hq");
+    await openFolderMenu();
+    await openSources();
     await press(source("folders")!);
     expect(message()).toBe("No Cloud folders yet");
     await key("Escape");
