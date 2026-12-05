@@ -126,6 +126,8 @@ struct PlacementWriteOrderTests {
     /// A placement the daemon did not answer in time is not a refusal: it is sent again, the moves stay as the person
     /// made them and no notice shows (Leo, 2026-11-03, "Move did not apply: set-personal-workspace: timed out").
     @Test func anUnansweredPlacementIsSentAgainNotUndone() async throws {
+        try? FileManager.default.removeItem(atPath: "/tmp/pwo-diag.log")
+        defer { print("PWO-DIAG\n" + ((try? String(contentsOfFile: "/tmp/pwo-diag.log", encoding: .utf8)) ?? "none")) }
         try await Self.burst(mixed: false, mode: "timeout")
     }
 
