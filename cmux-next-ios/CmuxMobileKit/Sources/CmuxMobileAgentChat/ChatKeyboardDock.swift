@@ -62,10 +62,8 @@ final class ChatTranscriptController: UIViewController, UIScrollViewDelegate, Ch
     /// The transcript: a collection view of reused rows (`ChatTranscriptList`).
     private let list: ChatTranscriptList
     private var scrollView: ChatTranscriptCollectionView { list.collectionView }
-    /// Workspace chats have no navigation bar to provide a native top edge: TabsKit's top bar is
-    /// drawn over the page, and this strip under it shapes the system's edge to the bar
-    /// (`TopBarEdgeShelf`).
-    private let topShelf = TopBarEdgeShelf()
+    /// Workspace chats have no navigation bar to provide a native top edge.
+    private let topShelf = UIView()
     /// Like the embedded terminal, iOS 26 also needs a gradient fallback:
     /// a bare top edge container alone does not obscure text under the clock.
     private let topFade = EdgeFadeView(edge: .top)
@@ -327,8 +325,12 @@ final class ChatTranscriptController: UIViewController, UIScrollViewDelegate, Ch
         setContentScrollView(scrollView, for: .top)
 
         if placement == .external {
-            topShelf.scrollView = scrollView
+            topShelf.isUserInteractionEnabled = false
             view.addSubview(topShelf)
+            let topEdge = UIScrollEdgeElementContainerInteraction()
+            topEdge.scrollView = scrollView
+            topEdge.edge = .top
+            topShelf.addInteraction(topEdge)
             if #unavailable(iOS 27) {
                 topFade.isUserInteractionEnabled = false
                 topFade.isAccessibilityElement = false
