@@ -57,6 +57,8 @@ struct PlacementStaleRowsGalleryTests {
     for line in sys.stdin:
         request = json.loads(line)
         cmd, data = request.get('cmd'), {}
+        import time
+        open('/tmp/pwo-diag.log', 'a').write('%.3f %s %s\n' % (time.time(), mode, cmd))
         if cmd == 'identify':
             data = {'app': 'cmux-tui', 'protocol': 12, 'session': 's-local', 'registry_id': 's-local',
                     'generation': 'gallery', 'capabilities': ['profiles-v1'] + (['personal-mixed-order-v1'] if mixed else [])}
