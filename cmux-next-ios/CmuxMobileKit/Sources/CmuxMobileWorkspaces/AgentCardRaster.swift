@@ -302,7 +302,7 @@ struct AgentTabCard: View {
 
     var body: some View {
         if still {
-            AgentChatPreview(store: feed.store, topInset: topInset, bottomInset: bottomInset)
+            AgentChatPreview(store: feed.store, turns: feed.turns, topInset: topInset, bottomInset: bottomInset)
         } else {
             onScreen(AgentCardRasterKey.current(feed, colorScheme: colorScheme, page: page,
                                                 visibleHeight: min(page.height, page.width * Self.cardAspect),
