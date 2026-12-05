@@ -40,7 +40,7 @@ export type EnvironmentInfo = {
   createdBy: string | null;
   repo: RepoSpec & { url: string };
   setup: string;
-  /** Names only; values are never returned. */
+  /** Names only; values are never returned. Every value is sealed at rest (`CLOUD_TS_ENV_KEK`). */
   envKeys: string[];
   hasGitToken: boolean;
   size: MachineSize;
@@ -83,7 +83,13 @@ export type EnvironmentCreateRequest = {
   /** Start a build now when there is no current snapshot (default true). */
   build?: boolean;
 };
-export type EnvironmentUpdateRequest = Partial<Omit<EnvironmentCreateRequest, "gitToken">> & { gitToken?: string | null };
+export type EnvironmentUpdateRequest = Partial<Omit<EnvironmentCreateRequest, "gitToken">> & {
+  gitToken?: string | null;
+  /** Set these variables, keeping the others (`env` replaces them all). Values are write-only. */
+  setEnv?: Record<string, string>;
+  /** Remove these variables. Applied after `env` and `setEnv`. */
+  unsetEnv?: string[];
+};
 /** `log` starts at `?since` (default 0); pass `logOffset` back as `since` to tail a running build. */
 export type EnvironmentBuildResponse = { build: EnvironmentBuild; log: string; logOffset: number };
 
