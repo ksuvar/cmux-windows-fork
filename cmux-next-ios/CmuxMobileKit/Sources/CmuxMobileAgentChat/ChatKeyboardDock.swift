@@ -331,6 +331,9 @@ final class ChatTranscriptController: UIViewController, UIScrollViewDelegate, Ch
             topEdge.scrollView = scrollView
             topEdge.edge = .top
             topShelf.addInteraction(topEdge)
+            #if DEBUG
+            ScrollEdgeVariant.populate(topShelf)
+            #endif
             if #unavailable(iOS 27) {
                 topFade.isUserInteractionEnabled = false
                 topFade.isAccessibilityElement = false

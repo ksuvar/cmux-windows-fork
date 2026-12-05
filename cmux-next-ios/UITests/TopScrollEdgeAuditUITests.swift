@@ -25,12 +25,18 @@ final class TopScrollEdgeAuditUITests: XCTestCase {
     @MainActor func testB_WorkspaceTabsDark() { workspaceTabs("dark") }
     @MainActor func testC_ScreensLight() { screens("light") }
     @MainActor func testD_ScreensDark() { screens("dark") }
+    /// DEBUG experiment: which top edge container lets UIKit draw the edge (`-cmux-edge-variant`).
+    @MainActor func testE_VariantsDark() {
+        for variant in ["control", "view", "label", "bar"] { workspaceTabs("dark", variant: variant) }
+    }
 
     // MARK: A workspace's tabs: the agent chat, the terminal, a web page, Customize Keys
 
     @MainActor
-    private func workspaceTabs(_ a: String) {
-        let app = launch(a, ["-cmux-mobile-tab", "workspaces"], env: ["CMUX_MOBILE_MOCK_STRIP": "1"])
+    private func workspaceTabs(_ appearance: String, variant: String? = nil) {
+        let a = variant.map { "\(appearance)-\($0)" } ?? appearance
+        let app = launch(appearance, ["-cmux-mobile-tab", "workspaces"] + (variant.map { ["-cmux-edge-variant", $0] } ?? []),
+                         env: ["CMUX_MOBILE_MOCK_STRIP": "1"])
         defer { app.terminate() }
         app.passFirstRunSetup()
         let strip = app.buttons["workspace.row.ws-strip"], cmux = app.buttons["workspace.row.ws-cmux"]
@@ -50,7 +56,7 @@ final class TopScrollEdgeAuditUITests: XCTestCase {
             record(app, a, "browser", towardTop: false)
         }
         // A sheet with a list: Customize Keys, from the terminal's key row.
-        if openTab(app, "zsh") {
+        if variant == nil, openTab(app, "zsh") {
             pause(2)
             let customize = app.buttons["terminal.key.customize"]
             if customize.waitForExistence(timeout: 5), !customize.frame.isEmpty {

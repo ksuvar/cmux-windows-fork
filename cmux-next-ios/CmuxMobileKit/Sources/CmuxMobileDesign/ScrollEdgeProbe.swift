@@ -94,3 +94,34 @@ public struct ScrollEdgeProbeAnchor: UIViewRepresentable {
     }
 }
 #endif
+
+#if os(iOS) && DEBUG
+/// DEBUG experiment (`-cmux-edge-variant NAME`): what a page's top edge container needs before UIKit
+/// shapes an edge effect for it. `control`, `view`, `label`: one element of that kind spanning the
+/// container; anything else leaves the container as it is.
+public enum ScrollEdgeVariant {
+    public static let current: String = {
+        let arguments = CommandLine.arguments
+        guard let at = arguments.firstIndex(of: "-cmux-edge-variant"), at + 1 < arguments.count else { return "base" }
+        return arguments[at + 1]
+    }()
+
+    public static func populate(_ shelf: UIView) {
+        let element: UIView
+        switch current {
+        case "control": element = UIControl()
+        case "view": element = UIView()
+        case "label":
+            let label = UILabel()
+            label.text = " "
+            element = label
+        default: return
+        }
+        element.isUserInteractionEnabled = false
+        element.isAccessibilityElement = false
+        element.frame = shelf.bounds
+        element.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        shelf.addSubview(element)
+    }
+}
+#endif

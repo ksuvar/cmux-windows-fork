@@ -633,6 +633,9 @@ final class TerminalViewController: UIViewController, UIScrollViewDelegate {
             topEdge.scrollView = scrollView
             topEdge.edge = .top
             topShelf.addInteraction(topEdge)
+            #if DEBUG
+            ScrollEdgeVariant.populate(topShelf)
+            #endif
             if #unavailable(iOS 27) {
                 statusScrim.isUserInteractionEnabled = false
                 statusScrim.translatesAutoresizingMaskIntoConstraints = false

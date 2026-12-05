@@ -8,6 +8,9 @@ import UIKit
 import WebKit
 import CmuxMobileBrowserStream
 import CmuxTabsKit
+#if DEBUG
+import enum CmuxMobileDesign.ScrollEdgeVariant
+#endif
 
 /// One browser tab's `WKWebView` and the state the tab toolbar shows. The
 /// web view lives as long as the tab, so switching tabs or zooming to the
@@ -546,6 +549,9 @@ struct BrowserPage: UIViewRepresentable {
         edge.scrollView = web.scrollView
         edge.edge = .top
         context.coordinator.shelf.addInteraction(edge)
+        #if DEBUG
+        ScrollEdgeVariant.populate(context.coordinator.shelf)
+        #endif
         return container
     }
 

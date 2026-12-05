@@ -218,6 +218,8 @@ struct TabsScreen<Source: TabsDataSource>: View {
 
             pageLayer
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .modifier(EdgeVariantBar(height: theme.metrics.barEdge == .top
+                    ? ToolbarLayout.barInset(metrics: theme.metrics, size: size, safeTop: safeTop, safeBottom: safeBottom) : 0))
                 // The grid's bottom bar stays on top of it: a page zooming into
                 // a card that reaches the bar covered (+) and the count
                 // (cmux-next re-audit 3 #11).
@@ -1473,6 +1475,31 @@ struct BarCutout: View {
                 .blendMode(.destinationOut)
         }
         .compositingGroup()
+    }
+}
+/// DEBUG experiment (`-cmux-edge-variant bar`): the top bar's footprint declared to SwiftUI as a
+/// `safeAreaBar` over the pages, to see whether their scroll views take a top edge effect from it.
+struct EdgeVariantBar: ViewModifier {
+    let height: CGFloat
+
+    static let on: Bool = {
+        #if DEBUG
+        let arguments = CommandLine.arguments
+        guard let at = arguments.firstIndex(of: "-cmux-edge-variant"), at + 1 < arguments.count else { return false }
+        return arguments[at + 1] == "bar"
+        #else
+        return false
+        #endif
+    }()
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if Self.on, height > 0 {
+            content.safeAreaBar(edge: .top, spacing: 0) {
+                Color.clear.frame(height: height).allowsHitTesting(false)
+            }
+        } else {
+            content
+        }
     }
 }
 #endif
