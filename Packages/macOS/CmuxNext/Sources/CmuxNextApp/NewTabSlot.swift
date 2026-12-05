@@ -99,9 +99,9 @@ enum NewTabSlot {
         }
     }
 
-    /// The pane `tab` is in, on any machine (surface ids are per daemon, so a new tab is looked for in this pane only).
     /// `place`'s `settled` for `open`'s tab: the strip keeps the tab in its slot from now until the move ends (``NewTabSuccession/moving(_:in:ended:)``).
     private static func keeping(_ open: DemandTimer?, in pane: PaneModel?) -> @MainActor () -> Void { NewTabSuccession.moving(open, in: pane); return { [weak pane] in NewTabSuccession.moving(open, in: pane, ended: true) } }
+    /// The pane `tab` is in, on any machine (surface ids are per daemon, so a new tab is looked for in this pane only).
     private static func home(of tab: TabModel, _ services: AppServices) -> PaneModel? { services.locateTab(model: tab)?.1 }
 
     /// `pane`'s next new tab's move, its turn taken at the press: press order however late the reply (`a b 2 1 c`); a dropped callback releases it (`WorkTurn`).
@@ -112,7 +112,7 @@ enum NewTabSlot {
                               find: @escaping @MainActor (PaneModel) -> TabModel?, gone: @escaping @MainActor (DaemonStore) -> Bool, closing: @escaping @MainActor (DaemonStore) -> Bool, joins: TabModel? = nil, settled: @escaping @MainActor () -> Void = {}, index: @escaping @MainActor ([TabModel]) -> Int?) {
         let locate = { @MainActor () -> (TabModel, PaneModel)? in pane().flatMap { pane in find(pane).map { ($0, pane) } } }, earlier = turn?.earlier
         let placement: ActionWork = Task { @MainActor in
-            defer { settled() } // the strip kept the tab in its slot for this move (NewTabSuccession.placing): it ends with it
+            defer { settled() } // the strip kept the tab in its slot for this move (NewTabSuccession.moving): it ends with it
             let listed: @MainActor @Sendable () -> Bool = { locate() != nil || pane().map { gone(services.daemon(for: $0).store) } == true } // a tab whose close settled first never lists
             // The list wait, then the earlier move (its own list wait, then its move's reply). A tab that a close hid meanwhile, with the close not settled, can come back: the line waits for it again.
             let line = pane().flatMap { services.paneController(for: $0) }?.placements ?? WorkLine() // a pane with no controller has no line of moves: an empty line gives the same waits, and no one reads its count
