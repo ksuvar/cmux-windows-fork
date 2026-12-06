@@ -46,10 +46,15 @@ Source: "README.txt"; DestDir: "{app}"
 Source: "VERSION.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "update.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
+#define Launcher "{sys}\conhost.exe"
+#define LaunchArgs '--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\update.ps1""'
+
 [Icons]
-Name: "{group}\cmux-tui"; Filename: "{app}\cmux-tui.exe"; WorkingDir: "{%USERPROFILE}"
+; Shortcuts go through update.ps1 -Launch, which offers pending updates before starting cmux-tui.
+Name: "{group}\cmux-tui"; Filename: "{#Launcher}"; Parameters: "{#LaunchArgs} -Launch"; IconFilename: "{app}\cmux-tui.exe"; WorkingDir: "{%USERPROFILE}"
+Name: "{group}\Check for cmux-tui updates"; Filename: "{#Launcher}"; Parameters: "{#LaunchArgs} -Check"; IconFilename: "{app}\cmux-tui.exe"
 Name: "{group}\Uninstall cmux-tui"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\cmux-tui"; Filename: "{app}\cmux-tui.exe"; WorkingDir: "{%USERPROFILE}"; Tasks: desktopicon
+Name: "{autodesktop}\cmux-tui"; Filename: "{#Launcher}"; Parameters: "{#LaunchArgs} -Launch"; IconFilename: "{app}\cmux-tui.exe"; WorkingDir: "{%USERPROFILE}"; Tasks: desktopicon
 Name: "{userstartup}\cmux-tui"; Filename: "{app}\cmux-tui.exe"; WorkingDir: "{%USERPROFILE}"; Tasks: startup
 
 [Run]
