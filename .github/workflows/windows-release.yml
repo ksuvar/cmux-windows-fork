@@ -21,13 +21,16 @@ concurrency:
 
 jobs:
   build:
-    runs-on: windows-latest
+    # windows-2025 ships VS 2026, whose STL rejects the clang bundled with Zig 0.16.
+    runs-on: windows-2022
     timeout-minutes: 120
     defaults:
       run:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
+      # Release binaries must run on any x64 CPU, not just the runner's.
+      CMUX_GHOSTTY_VT_ZIG_CPU: baseline
     steps:
       - name: Check out packaging files from this fork
         uses: actions/checkout@v4
