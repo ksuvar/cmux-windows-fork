@@ -53,8 +53,11 @@ function Install-Release($release, [switch]$ShowProgress) {
     try {
         $exe = Join-Path $tmp $setup.name
         Invoke-WebRequest $setup.browser_download_url -OutFile $exe -UseBasicParsing -Headers $headers
-        $expected = ((Invoke-WebRequest $sums.browser_download_url -UseBasicParsing -Headers $headers).Content -split "`n" |
-            Where-Object { $_ -match [regex]::Escape($setup.name) } | Select-Object -First 1) -replace '\s.*$', ''
+        # Saved to a file: PowerShell 5.1 returns octet-stream downloads as bytes, not text.
+        $sumsFile = Join-Path $tmp 'SHA256SUMS.txt'
+        Invoke-WebRequest $sums.browser_download_url -OutFile $sumsFile -UseBasicParsing -Headers $headers
+        $expected = (Get-Content $sumsFile | Where-Object { $_ -match [regex]::Escape($setup.name) } |
+            Select-Object -First 1) -replace '\s.*$', ''
         $actual = (Get-FileHash $exe -Algorithm SHA256).Hash
         if (-not $expected -or $actual -ne $expected.ToUpper()) { throw "checksum mismatch for $($setup.name)" }
 
