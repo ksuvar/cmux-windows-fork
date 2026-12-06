@@ -1,0 +1,122 @@
+# Builds the newest upstream cmux-tui for Windows and publishes the installer and
+# portable zip as a release of this fork. Installed copies auto-update from these releases.
+name: Windows release (cmux-tui)
+
+on:
+  schedule:
+    - cron: '17 3 * * *' # daily
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if this upstream commit was already released
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out packaging files from this fork
+        uses: actions/checkout@v4
+        with:
+          path: fork
+          sparse-checkout: windows-fork
+
+      - name: Find newest upstream commit that changed cmux-tui
+        id: up
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/manaflow-ai/cmux.git upstream
+          cd upstream
+          sha=$(git log -1 --format=%H HEAD -- cmux-tui ghostty)
+          short=${sha:0:7}
+          date=$(git show -s --format=%cd --date=format:%Y%m%d "$sha")
+          tag="tui-$date-$short"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=0.1.0-$date-$short" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && [ "${{ inputs.force }}" != "true" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "$tag is already released, nothing to do"
+          fi
+
+      - name: Check out upstream source
+        if: steps.up.outputs.skip != 'true'
+        working-directory: upstream
+        run: |
+          git checkout -q "${{ steps.up.outputs.sha }}"
+          git submodule update --init --depth 1 ghostty
+
+      - uses: mlugg/setup-zig@v2
+        if: steps.up.outputs.skip != 'true'
+        with:
+          version: 0.16.0
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.up.outputs.skip != 'true'
+        with:
+          workspaces: upstream/cmux-tui
+
+      - name: Build cmux-tui
+        if: steps.up.outputs.skip != 'true'
+        working-directory: upstream/cmux-tui
+        run: cargo build -p cmux-tui --release
+
+      - name: Smoke test
+        if: steps.up.outputs.skip != 'true'
+        working-directory: upstream/cmux-tui/target/release
+        run: |
+          ./cmux-tui.exe --version
+          (./cmux-tui.exe server start --session ci > server.log 2>&1 &)
+          for i in $(seq 1 20); do ./cmux-tui.exe server status --session ci | grep -q 'status *running' && break; sleep 1; done
+          ./cmux-tui.exe server status --session ci | grep 'status *running'
+          ./cmux-tui.exe server stop --session ci
+
+      - name: Package installer and portable zip
+        if: steps.up.outputs.skip != 'true'
+        run: |
+          cp -r fork/windows-fork upstream/windows-fork
+          cd upstream/windows-fork
+          echo "${{ steps.up.outputs.tag }}" > VERSION.txt
+          choco install innosetup -y --no-progress > /dev/null
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "//DAppVersion=${{ steps.up.outputs.version }}" cmux-tui.iss
+
+          p=dist/cmux-tui-windows-x64
+          mkdir -p "$p"
+          cp ../cmux-tui/target/release/cmux-tui.exe ../cmux-tui/target/release/cmux-tui-hook.exe "$p/"
+          cp ../LICENSE ../THIRD_PARTY_LICENSES.md ../cmux-tui/ATTRIBUTIONS.md README.txt VERSION.txt "$p/"
+          cp ../ghostty/LICENSE "$p/LICENSE-ghostty"
+          (cd dist && 7z a -bso0 cmux-tui-windows-x64.zip cmux-tui-windows-x64 \
+            && sha256sum cmux-tui-windows-x64-setup.exe cmux-tui-windows-x64.zip | sed 's/ \*/  /' > SHA256SUMS.txt \
+            && cat SHA256SUMS.txt)
+
+      - name: Publish release
+        if: steps.up.outputs.skip != 'true'
+        working-directory: upstream/windows-fork/dist
+        run: |
+          tag="${{ steps.up.outputs.tag }}"
+          sha="${{ steps.up.outputs.sha }}"
+          cat > notes.md <<EOF
+          **Unofficial** Windows x64 build of \`cmux-tui\`. Not affiliated with or endorsed by Manaflow, Inc.
+
+          - **Install:** run \`cmux-tui-windows-x64-setup.exe\`. You don't need admin rights. Installed copies update themselves from these releases.
+          - **Portable:** unzip \`cmux-tui-windows-x64.zip\` and run \`cmux-tui.exe\`. The portable copy doesn't update itself.
+
+          Built automatically from upstream [\`manaflow-ai/cmux@${sha:0:7}\`](https://github.com/manaflow-ai/cmux/commit/$sha). Packaging is from [\`${GITHUB_SHA:0:7}\`](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/windows-fork). Licence: GPL-3.0-or-later. The binaries aren't code-signed, so SmartScreen may warn you: click **More info > Run anyway**.
+          EOF
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "cmux-tui for Windows x64 (unofficial) ${{ steps.up.outputs.version }}" --notes-file notes.md \
+            cmux-tui-windows-x64-setup.exe cmux-tui-windows-x64.zip SHA256SUMS.txt
